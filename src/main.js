@@ -19,12 +19,20 @@ function makeTexture(base, draw, repeatX=1, repeatY=1){
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(repeatX,repeatY);
   texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return texture;
 }
-const gravel=makeTexture('#b5a386',(ctx,random)=>{
-  for(let i=0;i<3400;i++){const v=Math.floor(110+random()*95);ctx.fillStyle=`rgba(${v},${Math.floor(v*.91)},${Math.floor(v*.76)},${.18+random()*.35})`;const r=1+random()*3;ctx.beginPath();ctx.ellipse(random()*256,random()*256,r,r*.55,random()*3,0,Math.PI*2);ctx.fill()}
-},24,60);
-const woodGrain=makeTexture('#9b7052',(ctx,random)=>{
-  for(let i=0;i<100;i++){ctx.strokeStyle=`rgba(69,38,22,${.05+random()*.2})`;ctx.lineWidth=.5+random()*2;ctx.beginPath();const y=random()*256;ctx.moveTo(0,y);ctx.bezierCurveTo(80,y+random()*10,170,y-random()*10,256,y+random()*5);ctx.stroke()}
-});
+// CC0 texture maps are bundled locally; the APK does not fetch images at runtime.
+const assetManager=new THREE.LoadingManager();
+let textureProgress=0;
+assetManager.onProgress=(_url,loaded,total)=>{textureProgress=loaded/total};
+assetManager.onError=url=>console.warn('Texture could not be loaded:',url);
+const textureLoader=new THREE.TextureLoader(assetManager);
+function loadSurface(path,repeatX=1,repeatY=1){
+  const texture=textureLoader.load(path);texture.colorSpace=THREE.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(repeatX,repeatY);
+  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return texture;
+}
+const gravel=loadSurface('/textures/gravel.jpg',24,60);
+const woodGrain=loadSurface('/textures/wood.jpg');
+const brickTexture=loadSurface('/textures/brick.jpg',2,2);
 const fabric=makeTexture('#ffffff',(ctx,random)=>{
   for(let i=0;i<3500;i++){const v=Math.floor(180+random()*75);ctx.fillStyle=`rgba(${v},${v},${v},.13)`;ctx.fillRect(random()*256,random()*256,2,2)}
 });
@@ -62,7 +70,7 @@ const trainFrontMat=new THREE.MeshStandardMaterial({map:trainFront,roughness:.7}
 const stripeMat=new THREE.MeshStandardMaterial({map:stripeTexture,roughness:.9});
 // Shared painted variants avoid allocating materials for every train.
 const trainVariants=[0xffffff,0xffa895,0xe3e18c].map(color=>({side:new THREE.MeshStandardMaterial({map:trainSide,color,roughness:.65}),front:new THREE.MeshStandardMaterial({map:trainFront,color,roughness:.7})}));
-materials.wood.map=woodGrain;materials.wood.needsUpdate=true;
+materials.wood.map=woodGrain;materials.wood.color.setHex(0xeac9a8);materials.wood.needsUpdate=true;
 materials.pants.map=fabric;materials.pants.needsUpdate=true;
 const groundMaterial=new THREE.MeshStandardMaterial({map:gravel,roughness:1});
 function box(w,h,d,m,x,y,z,parent=scene){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
@@ -72,7 +80,7 @@ ground.rotation.x=-Math.PI/2;ground.position.set(0,-.05,-45);ground.receiveShado
 // Repeating track sections and city scenery.
 const segments=[];
 for(let i=0;i<12;i++){let g=new THREE.Group();g.position.z=20-i*10;scene.add(g);segments.push(g);for(let lane=-1;lane<=1;lane++){let x=lane*3; box(.13,.14,10,materials.rail,x-.85,.04,-5,g);box(.13,.14,10,materials.rail,x+.85,.04,-5,g);for(let z=-.5;z>-10;z-=1.25)box(2,.12,.25,materials.wood,x,0,z,g)}
-for(let side of [-1,1]){let x=side*(8+Math.random()*3),h=4+Math.random()*8; let colors=[0xeebd90,0xe99879,0xe5d4b4,0xa7ced0];let building=mat(colors[Math.floor(Math.random()*colors.length)]);box(4,h,7,building,x,h/2,-5,g);for(let y=2;y<h-1;y+=2)for(let z=-7;z<=-3;z+=2)box(.05,.85,.8,materials.blue,x-side*2.03,y,z,g);box(.22,3,.22,materials.dark,side*6,1.5,-3,g);box(1,.18,.4,materials.dark,side*6,3,-3,g)}}
+for(let side of [-1,1]){let x=side*(8+Math.random()*3),h=4+Math.random()*8; let colors=[0xeebd90,0xe99879,0xe5d4b4,0xa7ced0];let building=mat(colors[Math.floor(Math.random()*colors.length)]);building.map=brickTexture;box(4,h,7,building,x,h/2,-5,g);for(let y=2;y<h-1;y+=2)for(let z=-7;z<=-3;z+=2)box(.05,.85,.8,materials.blue,x-side*2.03,y,z,g);box(.22,3,.22,materials.dark,side*6,1.5,-3,g);box(1,.18,.4,materials.dark,side*6,3,-3,g)}}
 // A stylized runner, built from rounded shapes with shoulder and hip pivots.
 const player=new THREE.Group();scene.add(player);player.position.set(0,0,5);
 // Rotate the character around its centre during a roll; the board stays level.
@@ -474,4 +482,4 @@ requestAnimationFrame(animate);
 // Do not continue a run while the phone is locked or the app is backgrounded.
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='playing')$('#pause').click()});
 // Keep the loading screen visible briefly while the scene and artwork are prepared.
-let started=performance.now();function loadTick(now){let p=Math.min(100,Math.round((now-started)/22));$('#bar').style.width=p+'%';$('#loadText').textContent=(p<40?'Загружаем город... ':p<80?'Готовим пути... ':'Почти готово... ')+p+'%';if(p<100)requestAnimationFrame(loadTick);else setTimeout(()=>loading.classList.add('hidden'),250)}requestAnimationFrame(loadTick);
+let started=performance.now();function loadTick(now){let p=Math.min(100,Math.round((now-started)/22),Math.round(textureProgress*100));$('#bar').style.width=p+'%';$('#loadText').textContent=(p<40?'Загружаем город... ':p<80?'Готовим пути... ':'Почти готово... ')+p+'%';if(p<100)requestAnimationFrame(loadTick);else setTimeout(()=>loading.classList.add('hidden'),250)}requestAnimationFrame(loadTick);
