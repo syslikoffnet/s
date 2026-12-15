@@ -9,17 +9,80 @@ const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,150); came
 const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; $('#world').appendChild(renderer.domElement);
 scene.add(new THREE.HemisphereLight(0xffffff,0x9b896a,2)); const sun=new THREE.DirectionalLight(0xffffff,2.2); sun.position.set(-8,18,8); sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:.5,far:70}); scene.add(sun);
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.8}); const materials={ground:mat(0xc7b18d),rail:mat(0x596d70),wood:mat(0x8d6d58),red:mat(0xe35e47),blue:mat(0x429fbd),white:mat(0xfff2d3),dark:mat(0x364f60),yellow:mat(0xffcc39),skin:mat(0xd99a71),pants:mat(0x305985),shoe:mat(0xf5efe2)};
+// Small locally generated textures keep the Android build self-contained.
+function makeTexture(base, draw, repeatX=1, repeatY=1){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,256);
+  let seed=137;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+  draw(ctx,random);
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(repeatX,repeatY);
+  texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return texture;
+}
+const gravel=makeTexture('#b5a386',(ctx,random)=>{
+  for(let i=0;i<3400;i++){const v=Math.floor(110+random()*95);ctx.fillStyle=`rgba(${v},${Math.floor(v*.91)},${Math.floor(v*.76)},${.18+random()*.35})`;const r=1+random()*3;ctx.beginPath();ctx.ellipse(random()*256,random()*256,r,r*.55,random()*3,0,Math.PI*2);ctx.fill()}
+},24,60);
+const woodGrain=makeTexture('#9b7052',(ctx,random)=>{
+  for(let i=0;i<100;i++){ctx.strokeStyle=`rgba(69,38,22,${.05+random()*.2})`;ctx.lineWidth=.5+random()*2;ctx.beginPath();const y=random()*256;ctx.moveTo(0,y);ctx.bezierCurveTo(80,y+random()*10,170,y-random()*10,256,y+random()*5);ctx.stroke()}
+});
+const fabric=makeTexture('#ffffff',(ctx,random)=>{
+  for(let i=0;i<3500;i++){const v=Math.floor(180+random()*75);ctx.fillStyle=`rgba(${v},${v},${v},.13)`;ctx.fillRect(random()*256,random()*256,2,2)}
+});
+materials.wood.map=woodGrain;materials.wood.needsUpdate=true;
+materials.pants.map=fabric;materials.pants.needsUpdate=true;
+const groundMaterial=new THREE.MeshStandardMaterial({map:gravel,roughness:1});
 function box(w,h,d,m,x,y,z,parent=scene){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
 function cylinder(r1,r2,h,m,x,y,z,parent=scene,segments=16){let o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,segments),m);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
-box(70,.2,180,materials.ground,0,-.15,-45);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(70,180),groundMaterial);
+ground.rotation.x=-Math.PI/2;ground.position.set(0,-.05,-45);ground.receiveShadow=true;scene.add(ground);
 // Repeating track sections and city scenery.
 const segments=[];
 for(let i=0;i<12;i++){let g=new THREE.Group();g.position.z=-i*10;scene.add(g);segments.push(g);for(let lane=-1;lane<=1;lane++){let x=lane*3; box(.13,.14,10,materials.rail,x-.85,.04,-5,g);box(.13,.14,10,materials.rail,x+.85,.04,-5,g);for(let z=-.5;z>-10;z-=1.25)box(2,.12,.25,materials.wood,x,0,z,g)}
 for(let side of [-1,1]){let x=side*(8+Math.random()*3),h=4+Math.random()*8; let colors=[0xeebd90,0xe99879,0xe5d4b4,0xa7ced0];let building=mat(colors[Math.floor(Math.random()*colors.length)]);box(4,h,7,building,x,h/2,-5,g);for(let y=2;y<h-1;y+=2)for(let z=-7;z<=-3;z+=2)box(.05,.85,.8,materials.blue,x-side*2.03,y,z,g);box(.22,3,.22,materials.dark,side*6,1.5,-3,g);box(1,.18,.4,materials.dark,side*6,3,-3,g)}}
-// Player assembled from simple colorful shapes.
+// A stylized runner, built from rounded shapes with shoulder and hip pivots.
 const player=new THREE.Group();scene.add(player);player.position.set(0,0,5);
-const torso=box(1.05,1.3,.55,materials.white,0,1.85,0,player);box(.68,.9,.59,materials.red,0,1.84,.02,player);box(.55,.35,.42,materials.skin,0,2.65,0,player);const head=box(.75,.75,.65,materials.skin,0,3.05,0,player);box(.82,.23,.75,materials.red,0,3.42,0,player);box(.8,.1,.35,materials.red,0,3.38,-.43,player);box(.72,.65,.25,materials.blue,0,1.85,.41,player);
-let limbs=[];for(let side of [-1,1]){let arm=box(.28,1,.3,materials.white,side*.7,1.9,0,player);let leg=box(.4,1,.42,materials.pants,side*.28,.75,0,player);let shoe=box(.43,.24,.7,materials.shoe,side*.28,.18,-.12,player);limbs.push({arm,leg,shoe,side})}
+const runnerMats={hoodie:new THREE.MeshStandardMaterial({color:0xe9e4d6,map:fabric,roughness:.95}),
+  vest:mat(0xe4553d),vestDark:mat(0xb5362b),denim:new THREE.MeshStandardMaterial({color:0x315d83,map:fabric,roughness:.95}),
+  denimLight:mat(0x4f86a9),skin:materials.skin,hair:mat(0x563427),sole:mat(0xf8f1dc),shoe:mat(0xb8312d),black:mat(0x263f51),gold:mat(0xf4c943)};
+function rounded(w,h,d,material,x,y,z,parent){
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(1,20,14),material);
+  mesh.scale.set(w/2,h/2,d/2);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+}
+function capsule(radius,length,material,x,y,z,parent){
+  const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(radius,length,5,12),material);
+  mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+}
+const torso=new THREE.Group();torso.position.y=1.3;player.add(torso);
+rounded(1.05,1.38,.64,runnerMats.hoodie,0,.62,0,torso);
+rounded(.84,1.1,.72,runnerMats.vest,0,.58,.03,torso);
+// Hood and backpack are prominent from the player's rear view.
+rounded(.85,.68,.72,runnerMats.hoodie,0,1.26,.17,torso);
+rounded(.76,.93,.34,runnerMats.denim,0,.66,.43,torso);
+rounded(.56,.42,.14,runnerMats.denimLight,0,.48,.62,torso);
+box(.48,.035,.035,runnerMats.gold,0,.55,.7,torso);
+for(const side of [-1,1]){const strap=box(.09,.92,.08,runnerMats.vestDark,side*.39,.68,.4,torso);strap.rotation.z=side*.08}
+// Head, hair, ears and cap with a separate curved-looking brim.
+capsule(.17,.15,runnerMats.skin,0,1.4,0,torso);
+rounded(.72,.83,.67,runnerMats.skin,0,1.79,0,torso);
+rounded(.75,.48,.69,runnerMats.hair,0,2.02,.06,torso);
+for(const side of [-1,1])rounded(.18,.25,.16,runnerMats.skin,side*.37,1.75,0,torso);
+rounded(.81,.33,.76,runnerMats.vest,0,2.18,0,torso);
+rounded(.82,.1,.4,runnerMats.vestDark,0,2.08,-.38,torso);
+box(.28,.13,.025,runnerMats.sole,0,2.15,.38,torso);
+// Front details also make the model readable if the camera changes.
+for(const side of [-1,1])rounded(.085,.1,.03,runnerMats.black,side*.16,1.82,-.33,torso);
+const limbs=[];
+for(const side of [-1,1]){
+  const arm=new THREE.Group();arm.position.set(side*.58,1.14,0);torso.add(arm);
+  capsule(.16,.44,runnerMats.hoodie,0,-.27,0,arm);
+  rounded(.27,.27,.28,runnerMats.skin,0,-.66,0,arm);
+  const leg=new THREE.Group();leg.position.set(side*.26,1.24,0);player.add(leg);
+  capsule(.21,.55,runnerMats.denim,0,-.43,0,leg);
+  rounded(.43,.2,.72,runnerMats.shoe,0,-1.04,-.1,leg);
+  rounded(.45,.1,.74,runnerMats.sole,0,-1.12,-.1,leg);
+  for(let i=0;i<3;i++)box(.24,.025,.035,runnerMats.sole,0,-.93,-.18+i*.11,leg);
+  limbs.push({arm,leg,side});
+}
 // All movement is measured in world units and seconds, independent of frame rate.
 // The board is attached to the runner, so it follows lane changes and jumps.
 const board=new THREE.Group(); player.add(board); board.visible=false;
@@ -55,7 +118,12 @@ function makeObject(kind, laneIndex, z){
     depth=10; box(2.55,3.8,10,materials.blue,0,1.9,-4,group);
     box(2.2,1.1,.1,materials.dark,0,2.6,1.05,group);box(2.55,.35,.12,materials.white,0,.8,1.08,group);
     for(const x of [-.8,.8])cylinder(.2,.2,.12,materials.yellow,x,1.2,1.1,group).rotation.x=Math.PI/2;
-    for(const zWindow of [-2,-5,-8])for(const x of [-1.28,1.28])box(.08,.85,1.4,materials.dark,x,2.5,zWindow,group);
+    for(const zWindow of [-2,-5,-8])for(const x of [-1.28,1.28]){
+      box(.08,.85,1.4,materials.dark,x,2.5,zWindow,group);
+      box(.09,.08,1.4,materials.white,x,2.82,zWindow,group);
+    }
+    for(const x of [-1.29,1.29])box(.08,.25,9.8,materials.white,x,1.05,-4,group);
+    box(2.15,.18,9.5,materials.dark,0,3.83,-4,group);
   }
   objects.push({group,kind,depth,removed:false});
 }
@@ -123,6 +191,7 @@ function animate(t){
   const moving=state==='playing'||state==='menu';
   if(moving){
     const s=state==='playing'?speed:8;
+    gravel.offset.y=(gravel.offset.y-s*dt/3)%1;
     segments.forEach(g=>{g.position.z+=s*dt;if(g.position.z>10)g.position.z-=120});
     if(state==='playing'){
       distance+=s*dt;score+=dt*10;speed=Math.min(27,17+distance/500);
@@ -163,7 +232,7 @@ function animate(t){
       updateHUD();
     }
     const swing=Math.sin(time*12)*.6;
-    limbs.forEach(({arm,leg,shoe,side})=>{arm.rotation.x=swing*side;leg.rotation.x=-swing*side;shoe.position.z=-.12+Math.sin(time*12)*side*.25});
+    limbs.forEach(({arm,leg,side})=>{arm.rotation.x=swing*side;leg.rotation.x=-swing*side;arm.rotation.z=side*.12});
     torso.rotation.z=Math.sin(time*12)*.035;player.rotation.z=(lane*3-player.position.x)*-.06;
     updateCamera(dt);
   }
