@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 
 const app=document.querySelector('#app');
-app.innerHTML=`<div class="loading screen"><div class="logo">RAIL<span>RUSH</span></div><div class="load-bottom"><p id="loadText">Загружаем город... 0%</p><div class="progress"><i id="bar"></i></div></div></div><div id="world"></div><div class="hud screen"><div class="brand-small">RAIL RUSH<br>ГОРОД ЖДЁТ ТЕБЯ</div><div class="top-right"><div class="stats"><div class="pill"><small>СЧЁТ</small><span id="score">000000</span></div><div class="pill"><small>МОНЕТЫ</small><span class="coin-icon">●</span><span id="coins">0</span></div></div><button class="round" id="pause" aria-label="Пауза">Ⅱ</button></div></div><div class="power-status" id="powerStatus"></div><div class="board-indicator hidden" id="boardStatus">ДОСКА <span id="boardTime">30</span> с</div><div class="side-label">БЕГИ БЕЗ ОСТАНОВКИ<b>ГОРОДСКИЕ УЛИЦЫ ✦</b></div><div class="menu screen"><div class="logo">RAIL<span>RUSH</span></div><div class="menu-content"><div class="eyebrow">БЕСКОНЕЧНОЕ ПРИКЛЮЧЕНИЕ</div><button class="play" id="start">ИГРАТЬ! &nbsp;▶</button><button class="roster-button" id="openRoster">✦ &nbsp; ПЕРСОНАЖИ</button><div class="hint"><kbd>←</kbd><kbd>→</kbd> двигаться &nbsp; <kbd>↑</kbd> прыгать &nbsp; <kbd>↓</kbd> кувырок &nbsp; <kbd>B</kbd> доска</div><div class="touch-tip">Свайпай для движения · два касания — доска</div></div></div><div class="roster screen hidden"><div class="roster-panel"><div class="roster-title">ТВОЯ КОМАНДА</div><p>Выбери своего бегуна</p><div class="roster-options" id="rosterOptions"></div><button class="play" id="closeRoster">ГОТОВО ✓</button></div></div><div class="gameover screen"><div class="card"><h2 id="endTitle">ОТЛИЧНЫЙ ЗАБЕГ!</h2><p id="endMessage">Попробуешь ещё раз?</p><div class="results"><div><span>СЧЁТ</span><b id="finalScore">0</b></div><div><span>МОНЕТЫ</span><b id="finalCoins">0</b></div></div><button class="play" id="restart">ЕЩЁ РАЗ ▶</button></div></div>`;
+app.innerHTML=`<div class="loading screen"><div class="logo">RAIL<span>RUSH</span></div><div class="load-bottom"><p id="loadText">Загружаем город... 0%</p><div class="progress"><i id="bar"></i></div></div></div><div id="world"></div><div class="hud screen"><div class="brand-small">RAIL RUSH<br>ГОРОД ЖДЁТ ТЕБЯ</div><div class="top-right"><div class="stats"><div class="pill"><small>СЧЁТ</small><span id="score">000000</span></div><div class="pill"><small>МОНЕТЫ</small><span class="coin-icon">●</span><span id="coins">0</span></div></div><button class="round" id="pause" aria-label="Пауза">Ⅱ</button></div></div><div class="power-status" id="powerStatus"></div><div class="pickup-toast hidden" id="pickupToast"></div><div class="board-indicator hidden" id="boardStatus">ДОСКА <span id="boardTime">30</span> с</div><div class="side-label">БЕГИ БЕЗ ОСТАНОВКИ<b>ГОРОДСКИЕ УЛИЦЫ ✦</b></div><div class="menu screen"><div class="logo">RAIL<span>RUSH</span></div><div class="menu-content"><div class="eyebrow">БЕСКОНЕЧНОЕ ПРИКЛЮЧЕНИЕ</div><div class="wallet" id="wallet"></div><button class="play" id="start">ИГРАТЬ! &nbsp;▶</button><button class="roster-button" id="openRoster">✦ &nbsp; ПЕРСОНАЖИ</button><div class="hint"><kbd>←</kbd><kbd>→</kbd> двигаться &nbsp; <kbd>↑</kbd> прыгать &nbsp; <kbd>↓</kbd> кувырок &nbsp; <kbd>B</kbd> доска</div><div class="touch-tip">Свайпай для движения · два касания — доска</div></div></div><div class="roster screen hidden"><div class="roster-panel"><div class="roster-title">ТВОЯ КОМАНДА</div><p>Выбери своего бегуна</p><div class="roster-options" id="rosterOptions"></div><button class="play" id="closeRoster">ГОТОВО ✓</button></div></div><div class="gameover screen"><div class="card"><h2 id="endTitle">ОТЛИЧНЫЙ ЗАБЕГ!</h2><p id="endMessage">Попробуешь ещё раз?</p><div class="results"><div><span>СЧЁТ</span><b id="finalScore">0</b></div><div><span>МОНЕТЫ</span><b id="finalCoins">0</b></div></div><button class="revive-button hidden" id="revive">ПРОДОЛЖИТЬ 🔑 1</button><button class="play" id="restart">ЕЩЁ РАЗ ▶</button></div></div>`;
 const $=s=>document.querySelector(s), loading=$('.loading'), menu=$('.menu'), gameover=$('.gameover');
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x83d9ed); scene.fog=new THREE.Fog(0x83d9ed,24,90);
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,150); camera.position.set(0,6.1,11.5); camera.lookAt(0,1,-12);
@@ -155,6 +155,17 @@ function collectPower(type){
   powers[type]=powerInfo[type].duration;
 }
 const effects=[];
+const progressKey='rail-rush-progress-v1';
+let progress={coins:0,keys:0,best:0};
+try{const data=JSON.parse(localStorage.getItem(progressKey));if(data&&typeof data==='object')for(const key of Object.keys(progress))if(Number.isFinite(data[key])&&data[key]>=0)progress[key]=Math.floor(data[key])}catch{}
+function saveProgress(){try{localStorage.setItem(progressKey,JSON.stringify(progress))}catch{}}
+function updateWallet(){$('#wallet').textContent=`● ${progress.coins}   🔑 ${progress.keys}   ★ ${progress.best}`}
+function addCoins(n){coins+=n;progress.coins+=n;saveProgress();updateWallet()}
+function addKeys(n){progress.keys+=n;saveProgress();updateWallet()}
+let toastTimer;
+function showPickup(message){const node=$('#pickupToast');node.textContent=message;node.classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.classList.add('hidden'),1400)}
+let revivalCount=0,pickupSpawn=280;
+updateWallet();
 let rollCooldown=0,onRoof=false;
 let state='menu', lane=0, jump=0, vy=0, roll=0, rollOnLand=false, score=0, coins=0, distance=0, spawn=0, objects=[], speed=17, last=0, time=0;
 const PLAYER_Z=5, GRAVITY=25, JUMP_SPEED=10, ROLL_TIME=.85;
@@ -198,17 +209,23 @@ function clearCrashArea(){
   for(const o of objects){
     const front=o.kind==='train'?o.group.position.z+1:o.group.position.z+o.depth/2;
     const back=o.kind==='train'?o.group.position.z-9:o.group.position.z-o.depth/2;
-    if(o.kind!=='coin' && o.kind!=='power' && front>=PLAYER_Z-18 && back<=PLAYER_Z+5 && Math.abs(o.group.position.x-player.position.x)<6.5){
+    if(o.kind!=='coin' && o.kind!=='power' && o.kind!=='key' && o.kind!=='box' && front>=PLAYER_Z-18 && back<=PLAYER_Z+5 && Math.abs(o.group.position.x-player.position.x)<6.5){
       o.clearing=0.001;o.hit=true;o.clearDirection=Math.sign(o.group.position.x-player.position.x)||1;
     }
   }
 }
-function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;rollCooldown=0;onRoof=false;rollOnLand=false;rollPivot.rotation.x=0;rollPivot.position.y=.86;runner.position.y=-.86;rollPivot.scale.setScalar(1);score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;powers={magnet:0,sneakers:0,jetpack:0,multiplier:0};flightHeight=0;powerSpawn=130;updatePowerHUD();board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
+function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;rollCooldown=0;onRoof=false;rollOnLand=false;rollPivot.rotation.x=0;rollPivot.position.y=.86;runner.position.y=-.86;rollPivot.scale.setScalar(1);score=0;coins=0;revivalCount=0;pickupSpawn=280;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;powers={magnet:0,sneakers:0,jetpack:0,multiplier:0};flightHeight=0;powerSpawn=130;updatePowerHUD();board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
 function updateHUD(){$('#score').textContent=Math.floor(score).toString().padStart(6,'0');$('#coins').textContent=coins}
 function makeObject(kind, laneIndex, z){
   const group=new THREE.Group(); group.position.set(laneIndex*3,0,z); scene.add(group);
   let depth=.55, moveExtra=0, hasRamp=false;
-  if(kind==='power'){
+  if(kind==='key'){
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.27,.09,8,24),materials.yellow);ring.position.set(0,1.85,0);group.add(ring);
+    box(.13,.7,.13,materials.yellow,0,1.35,0,group);box(.25,.12,.14,materials.yellow,.08,1.09,0,group);depth=.5;
+  }else if(kind==='box'){
+    box(1,1,1,materials.blue,0,1.5,0,group);box(1.06,.14,1.06,materials.yellow,0,1.53,0,group);
+    box(.14,1.06,1.06,materials.yellow,0,1.5,0,group);depth=.8;
+  }else if(kind==='power'){
     const keys=Object.keys(powerInfo);const type=keys[Math.floor(Math.random()*keys.length)];group.userData.powerType=type;
     const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.7,0),powerMats[type]);orb.position.y=1.55;group.add(orb);
     const icon=new THREE.Sprite(powerIcons[type]);icon.position.set(0,1.55,.55);icon.scale.set(1,1,1);group.add(icon);depth=.5;
@@ -244,7 +261,8 @@ function makeObject(kind, laneIndex, z){
 }
 function spawnObject(){
   const chosen=Math.floor(Math.random()*3)-1, r=Math.random();
-  if(powerSpawn<=0 && powers.jetpack<=0){makeObject('power',chosen,-75);powerSpawn=200+Math.random()*130;
+  if(pickupSpawn<=0 && powers.jetpack<=0){makeObject(Math.random()<.55?'key':'box',chosen,-75);pickupSpawn=350+Math.random()*220;
+  }else if(powerSpawn<=0 && powers.jetpack<=0){makeObject('power',chosen,-75);powerSpawn=200+Math.random()*130;
   }else if(r<.28){
     for(let i=0;i<6;i++)makeObject('coin',chosen,-75-i*2);
   }else{
@@ -254,9 +272,25 @@ function spawnObject(){
     if(Math.random()<.7)for(let i=0;i<5;i++)makeObject('coin',safe,-75-i*2);
   }
 }
-function end(){state='over';$('#endTitle').textContent='ОТЛИЧНЫЙ ЗАБЕГ!';$('#endMessage').textContent='Попробуешь ещё раз?';$('#finalScore').textContent=Math.floor(score);$('#finalCoins').textContent=coins;gameover.style.display='flex';$('#restart').textContent='ЕЩЁ РАЗ ▶'}
-function start(){reset();state='playing';menu.classList.add('hidden');gameover.style.display='none';$('#pause').textContent='Ⅱ'}
-$('#start').onclick=start;$('#restart').onclick=()=>{if(state==='paused'){state='playing';gameover.style.display='none';$('#pause').textContent='Ⅱ'}else start()};$('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#endTitle').textContent='ПАУЗА';$('#endMessage').textContent='Немного передохнём?';$('#finalScore').textContent=Math.floor(score);$('#finalCoins').textContent=coins;$('#restart').textContent='ПРОДОЛЖИТЬ ▶';gameover.style.display='flex';$('#pause').textContent='▶'}else if(state==='paused'){$('#restart').click()}};
+function end(){
+  state='over';progress.best=Math.max(progress.best,Math.floor(score));saveProgress();updateWallet();
+  $('#endTitle').textContent='ЗАБЕГ ОКОНЧЕН';
+  const cost=2**Math.min(revivalCount,10);
+  $('#endMessage').textContent=`Рекорд: ${progress.best}   ·   Ключи: ${progress.keys}`;
+  $('#finalScore').textContent=Math.floor(score);$('#finalCoins').textContent=coins;gameover.style.display='flex';$('#restart').textContent='ЕЩЁ РАЗ ▶';
+  const revive=$('#revive');revive.textContent=`ПРОДОЛЖИТЬ 🔑 ${cost}`;revive.classList.toggle('hidden',progress.keys<cost);
+}
+function start(){reset();state='playing';menu.classList.add('hidden');gameover.style.display='none';$('#revive').classList.add('hidden');$('#pause').textContent='Ⅱ'}
+$('#revive').onclick=()=>{
+  const cost=2**Math.min(revivalCount,10);
+  if(state!=='over'||progress.keys<cost)return;
+  progress.keys-=cost;revivalCount++;saveProgress();updateWallet();
+  clearCrashArea();invulnerable=2;recovery=.55;roll=0;jump=0;vy=0;onRoof=false;player.position.y=0;
+  gameover.style.display='none';state='playing';
+};
+$('#start').onclick=start;
+$('#restart').onclick=()=>{if(state==='paused'){state='playing';gameover.style.display='none';$('#pause').textContent='Ⅱ'}else start()};
+$('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#endTitle').textContent='ПАУЗА';$('#endMessage').textContent='Немного передохнём?';$('#finalScore').textContent=Math.floor(score);$('#finalCoins').textContent=coins;$('#restart').textContent='ПРОДОЛЖИТЬ ▶';$('#revive').classList.add('hidden');gameover.style.display='flex';$('#pause').textContent='▶'}else if(state==='paused'){$('#restart').click()}};
 const characters=[
   {name:'МАКС',tag:'СТРИТ-РАЙДЕР',vest:0xe4553d,pants:0x315d83,hoodie:0xe9e4d6,skin:0xd99a71,hair:0x563427},
   {name:'ЛУНА',tag:'ГОРОДСКАЯ ВОЛНА',vest:0x8b59c9,pants:0x27566b,hoodie:0xf6cdd7,skin:0xc58661,hair:0x30283d},
@@ -327,7 +361,7 @@ function animate(t){
     gravel.offset.y=(gravel.offset.y-s*dt/3)%1;
     segments.forEach(g=>{g.position.z+=s*dt;if(g.position.z>30)g.position.z-=120});
     if(state==='playing'){
-      distance+=s*dt;score+=dt*10*(powers.multiplier>0?2:1);powerSpawn-=s*dt;
+      distance+=s*dt;score+=dt*10*(powers.multiplier>0?2:1);powerSpawn-=s*dt;pickupSpawn-=s*dt;
       for(const key of Object.keys(powers))powers[key]=Math.max(0,powers[key]-dt);
       const previousFlight=flightHeight;
       flightHeight+=((powers.jetpack>0?7:0)-flightHeight)*(1-Math.exp(-3*dt));
@@ -384,17 +418,19 @@ function animate(t){
           if(p>=1)o.removed=true;
           continue;
         }
-        if(o.kind==='coin')o.group.rotation.y+=dt*4;
+        if(o.kind==='coin'||o.kind==='key'||o.kind==='box')o.group.rotation.y+=dt*4;
         if(o.kind==='power'){o.group.children[0].rotation.y+=dt*2;o.group.children[0].position.y=1.55+Math.sin(time*4)*.13}
-        if(o.kind==='coin' && powers.magnet>0 && Math.abs(o.group.position.z-PLAYER_Z)<6 && Math.abs(o.group.position.x-player.position.x)<6 && Math.abs(o.group.position.y+1.4-player.position.y)<8){coins++;score+=10*(powers.multiplier>0?2:1);o.removed=true;continue}
+        if(o.kind==='coin' && powers.magnet>0 && Math.abs(o.group.position.z-PLAYER_Z)<6 && Math.abs(o.group.position.x-player.position.x)<6 && Math.abs(o.group.position.y+1.4-player.position.y)<8){addCoins(1);score+=10*(powers.multiplier>0?2:1);o.removed=true;continue}
         // Sweep along the track, so a slow frame cannot skip a collision.
         const front=o.kind==='train'?1:o.depth/2;
         const back=o.kind==='train'?-9:-o.depth/2;
         const overlapsZ=previousZ+back<=PLAYER_Z+.38 && o.group.position.z+front>=PLAYER_Z-.38;
-        const overlapsX=Math.abs(o.group.position.x-player.position.x)<((o.kind==='coin'||o.kind==='power')?.75:1.35);
+        const overlapsX=Math.abs(o.group.position.x-player.position.x)<((o.kind==='coin'||o.kind==='power'||o.kind==='key'||o.kind==='box')?.75:1.35);
         if(!o.removed && !o.hit && overlapsZ && overlapsX){
           if(o.kind==='coin'){
-            if(Math.abs(o.group.position.y+1.4-player.position.y)<2.3){coins++;score+=10*(powers.multiplier>0?2:1);o.removed=true}
+            if(Math.abs(o.group.position.y+1.4-player.position.y)<2.3){addCoins(1);score+=10*(powers.multiplier>0?2:1);o.removed=true}
+          }else if(o.kind==='key'||o.kind==='box'){
+            if(player.position.y<2.3){if(o.kind==='key'){addKeys(1);showPickup('🔑 КЛЮЧ +1')}else if(Math.random()<.35){addKeys(1);showPickup('КОРОБКА: 🔑 КЛЮЧ +1')}else{addCoins(50);showPickup('КОРОБКА: ● МОНЕТЫ +50')}o.removed=true}
           }else if(o.kind==='power'){
             if(player.position.y<2.3){collectPower(o.group.userData.powerType);o.removed=true}
           }else if(flightHeight<.5 && ((o.kind==='train'&&jump<3.75&&!onRoof)||(o.kind==='barrier'&&jump<1.15)||(o.kind==='overhead'&&jump<2.7&&(jump>0||roll<=0)))){
