@@ -7,3 +7,7 @@ The following original 1K diffuse maps are from Poly Haven, distributed under CC
 - `brick.jpg`: [Brick Wall 001](https://polyhaven.com/a/brick_wall_001), Dimitrios Savva and Rob Tuytel. [GitHub mirror](https://github.com/zuujis-cc0/polyhaven-textures-brick-and-block/tree/main/brick_wall_001).
 
 The colors and texture repeat are adjusted at runtime. These are not original Subway Surfers assets. Train, barrier, coin and clothing artwork remains procedurally generated.
+
+## User-supplied images
+
+The files in `user/` were supplied by the user from Subway Surfers. Their original rights remain with their respective owners; no licence to redistribute them is asserted. Cropped portions are applied to this project's own train, barrier, box and backpack geometry; original model UVs were not supplied.

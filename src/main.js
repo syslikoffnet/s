@@ -30,6 +30,20 @@ function loadSurface(path,repeatX=1,repeatY=1){
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(repeatX,repeatY);
   texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());return texture;
 }
+// Crop known regions of the supplied texture atlases. Without their original UV
+// meshes these are approximations mapped onto our own geometry, not a UV match.
+function atlasRegion(path,x,y,w,h){
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
+  const context=canvas.getContext('2d');context.fillStyle='#eeeeee';context.fillRect(0,0,canvas.width,canvas.height);
+  const result=new THREE.CanvasTexture(canvas);result.colorSpace=THREE.SRGBColorSpace;
+  result.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  textureLoader.load(path,source=>{context.drawImage(source.image,x,y,w,h,0,0,canvas.width,canvas.height);result.needsUpdate=true;source.dispose()});
+  return result;
+}
+const suppliedTrain=atlasRegion('/textures/user/train.png',0,42,950,370);
+const suppliedBox=atlasRegion('/textures/user/powerups.png',3,64,77,80);
+const suppliedStripes=atlasRegion('/textures/user/main.png',926,570,97,165);
+const suppliedBadge=atlasRegion('/textures/user/jake.png',75,184,96,68);
 const gravel=loadSurface('/textures/gravel.jpg',24,60);
 const woodGrain=loadSurface('/textures/wood.jpg');
 const brickTexture=loadSurface('/textures/brick.jpg',2,2);
@@ -40,17 +54,7 @@ const fabric=makeTexture('#ffffff',(ctx,random)=>{
 function roundedRect(ctx,x,y,w,h,r,fill){
   ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
 }
-const trainSide=makeTexture('#49a8bd',(ctx,random)=>{
-  const body=ctx.createLinearGradient(0,0,0,256);body.addColorStop(0,'#83dce6');body.addColorStop(.22,'#52b6c7');body.addColorStop(1,'#28869c');ctx.fillStyle=body;ctx.fillRect(0,0,256,256);
-  ctx.fillStyle='#eaf3d9';ctx.fillRect(0,173,256,14);ctx.fillStyle='#ed7053';ctx.fillRect(0,187,256,10);
-  for(let x=10;x<256;x+=64){
-    roundedRect(ctx,x,30,52,81,8,'#245368');roundedRect(ctx,x+4,34,44,73,5,'#75bfcc');
-    ctx.fillStyle='rgba(255,255,255,.28)';ctx.beginPath();ctx.moveTo(x+6,38);ctx.lineTo(x+28,38);ctx.lineTo(x+6,85);ctx.fill();
-    ctx.fillStyle='rgba(22,75,91,.3)';ctx.fillRect(x+24,35,3,70);
-    ctx.fillStyle='rgba(35,94,105,.38)';ctx.fillRect(x+51,121,2,50);
-  }
-  for(let i=0;i<450;i++){ctx.fillStyle=`rgba(255,255,255,${random()*.09})`;ctx.fillRect(random()*256,random()*256,1+random()*3,1)}
-});
+const trainSide=suppliedTrain;
 const trainFront=makeTexture('#4babbd',(ctx)=>{
   const body=ctx.createLinearGradient(0,0,0,256);body.addColorStop(0,'#8edfe5');body.addColorStop(.5,'#50b0bf');body.addColorStop(1,'#267d93');ctx.fillStyle=body;ctx.fillRect(0,0,256,256);
   roundedRect(ctx,21,21,214,88,15,'#e9eee2');roundedRect(ctx,28,27,200,76,10,'#234c61');
@@ -60,11 +64,8 @@ const trainFront=makeTexture('#4babbd',(ctx)=>{
   for(const x of [43,213]){ctx.fillStyle='#e8ecdd';ctx.beginPath();ctx.arc(x,141,13,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffcf51';ctx.beginPath();ctx.arc(x,141,8,0,Math.PI*2);ctx.fill()}
   roundedRect(ctx,85,196,86,26,5,'#36515b');ctx.fillStyle='#8ba2a0';for(let y=202;y<220;y+=5)ctx.fillRect(91,y,74,2);
 });
-const stripeTexture=makeTexture('#f6e9d4',(ctx)=>{
-  ctx.fillStyle='#f5f0df';ctx.fillRect(0,0,256,256);ctx.fillStyle='#e55d42';
-  for(let x=-300;x<500;x+=110){ctx.beginPath();ctx.moveTo(x,256);ctx.lineTo(x+62,256);ctx.lineTo(x+245,0);ctx.lineTo(x+183,0);ctx.closePath();ctx.fill()}
-  ctx.fillStyle='rgba(77,44,32,.16)';ctx.fillRect(0,0,256,12);ctx.fillRect(0,244,256,12);
-});
+const stripeTexture=suppliedStripes;
+const mysteryBoxMat=new THREE.MeshStandardMaterial({map:suppliedBox,roughness:.8});
 const trainSideMat=new THREE.MeshStandardMaterial({map:trainSide,roughness:.65});
 const trainFrontMat=new THREE.MeshStandardMaterial({map:trainFront,roughness:.7});
 const stripeMat=new THREE.MeshStandardMaterial({map:stripeTexture,roughness:.9});
@@ -104,6 +105,8 @@ rounded(.84,1.1,.72,runnerMats.vest,0,.58,.03,torso);
 rounded(.85,.68,.72,runnerMats.hoodie,0,1.26,.17,torso);
 rounded(.76,.93,.34,runnerMats.denim,0,.66,.43,torso);
 rounded(.56,.42,.14,runnerMats.denimLight,0,.48,.62,torso);
+const badge=new THREE.Mesh(new THREE.PlaneGeometry(.48,.34),new THREE.MeshStandardMaterial({map:suppliedBadge,roughness:.9}));
+badge.position.set(0,.66,.61);torso.add(badge);
 box(.48,.035,.035,runnerMats.gold,0,.55,.7,torso);
 for(const side of [-1,1]){const strap=box(.09,.92,.08,runnerMats.vestDark,side*.39,.68,.4,torso);strap.rotation.z=side*.08}
 // Head, hair, ears and cap with a separate curved-looking brim.
@@ -231,8 +234,7 @@ function makeObject(kind, laneIndex, z){
     const ring=new THREE.Mesh(new THREE.TorusGeometry(.27,.09,8,24),materials.yellow);ring.position.set(0,1.85,0);group.add(ring);
     box(.13,.7,.13,materials.yellow,0,1.35,0,group);box(.25,.12,.14,materials.yellow,.08,1.09,0,group);depth=.5;
   }else if(kind==='box'){
-    box(1,1,1,materials.blue,0,1.5,0,group);box(1.06,.14,1.06,materials.yellow,0,1.53,0,group);
-    box(.14,1.06,1.06,materials.yellow,0,1.5,0,group);depth=.8;
+    box(1,1,1,mysteryBoxMat,0,1.5,0,group);depth=.8;
   }else if(kind==='power'){
     const keys=Object.keys(powerInfo);const type=keys[Math.floor(Math.random()*keys.length)];group.userData.powerType=type;
     const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.7,0),powerMats[type]);orb.position.y=1.55;group.add(orb);
