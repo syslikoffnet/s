@@ -60,6 +60,8 @@ const stripeTexture=makeTexture('#f6e9d4',(ctx)=>{
 const trainSideMat=new THREE.MeshStandardMaterial({map:trainSide,roughness:.65});
 const trainFrontMat=new THREE.MeshStandardMaterial({map:trainFront,roughness:.7});
 const stripeMat=new THREE.MeshStandardMaterial({map:stripeTexture,roughness:.9});
+// Shared painted variants avoid allocating materials for every train.
+const trainVariants=[0xffffff,0xffa895,0xe3e18c].map(color=>({side:new THREE.MeshStandardMaterial({map:trainSide,color,roughness:.65}),front:new THREE.MeshStandardMaterial({map:trainFront,color,roughness:.7})}));
 materials.wood.map=woodGrain;materials.wood.needsUpdate=true;
 materials.pants.map=fabric;materials.pants.needsUpdate=true;
 const groundMaterial=new THREE.MeshStandardMaterial({map:gravel,roughness:1});
@@ -153,6 +155,7 @@ function collectPower(type){
   powers[type]=powerInfo[type].duration;
 }
 const effects=[];
+let rollCooldown=0,onRoof=false;
 let state='menu', lane=0, jump=0, vy=0, roll=0, rollOnLand=false, score=0, coins=0, distance=0, spawn=0, objects=[], speed=17, last=0, time=0;
 const PLAYER_Z=5, GRAVITY=25, JUMP_SPEED=10, ROLL_TIME=.85;
 function disposeObject(o){
@@ -200,11 +203,11 @@ function clearCrashArea(){
     }
   }
 }
-function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;rollOnLand=false;rollPivot.rotation.x=0;rollPivot.scale.setScalar(1);score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;powers={magnet:0,sneakers:0,jetpack:0,multiplier:0};flightHeight=0;powerSpawn=130;updatePowerHUD();board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
+function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;rollCooldown=0;onRoof=false;rollOnLand=false;rollPivot.rotation.x=0;rollPivot.position.y=.86;runner.position.y=-.86;rollPivot.scale.setScalar(1);score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;powers={magnet:0,sneakers:0,jetpack:0,multiplier:0};flightHeight=0;powerSpawn=130;updatePowerHUD();board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
 function updateHUD(){$('#score').textContent=Math.floor(score).toString().padStart(6,'0');$('#coins').textContent=coins}
 function makeObject(kind, laneIndex, z){
   const group=new THREE.Group(); group.position.set(laneIndex*3,0,z); scene.add(group);
-  let depth=.55;
+  let depth=.55, moveExtra=0, hasRamp=false;
   if(kind==='power'){
     const keys=Object.keys(powerInfo);const type=keys[Math.floor(Math.random()*keys.length)];group.userData.powerType=type;
     const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.7,0),powerMats[type]);orb.position.y=1.55;group.add(orb);
@@ -225,13 +228,19 @@ function makeObject(kind, laneIndex, z){
     box(2.5,.8,.55,stripeMat,0,2.25,0,group);box(2.55,.1,.6,materials.dark,0,2.68,0,group);
   }else{
     depth=10;
+    const variant=trainVariants[Math.floor(Math.random()*trainVariants.length)];
+    hasRamp=Math.random()<.4;moveExtra=hasRamp?0:(Math.random()<.5?7:0);
     // BoxGeometry materials: right, left, roof, bottom, front, rear.
-    box(2.55,3.8,10,[trainSideMat,trainSideMat,materials.white,materials.dark,trainFrontMat,trainFrontMat],0,1.9,-4,group);
+    box(2.55,3.8,10,[variant.side,variant.side,materials.white,materials.dark,variant.front,variant.front],0,1.9,-4,group);
+    if(hasRamp){
+      const ramp=box(2.25,.18,Math.hypot(6,3.8),materials.red,0,1.9,4,group);ramp.rotation.x=Math.atan2(3.8,6);
+      for(let j=0;j<5;j++){const z=1.6+j*1.1;box(2.1,.06,.12,materials.white,0,(7-z)*3.8/6+.12,z,group)}
+    }
     box(2.35,.15,9.7,materials.white,0,3.88,-4,group);
     for(const x of [-1.23,1.23])box(.08,.24,9.7,materials.dark,x,.3,-4,group);
 
   }
-  objects.push({group,kind,depth,removed:false});
+  objects.push({group,kind,depth,moveExtra,hasRamp,removed:false});
 }
 function spawnObject(){
   const chosen=Math.floor(Math.random()*3)-1, r=Math.random();
@@ -273,13 +282,14 @@ function action(a){
   if(a==='board'){activateBoard();return}
   if(a==='left')lane=Math.max(-1,lane-1);
   if(a==='right')lane=Math.min(1,lane+1);
-  if(a==='up' && jump===0 && flightHeight<.5){roll=0;rollOnLand=false;vy=powers.sneakers>0?16:JUMP_SPEED;jump=.001}
+  if(a==='up' && (jump===0||onRoof) && flightHeight<.5){roll=0;rollOnLand=false;onRoof=false;vy=powers.sneakers>0?16:JUMP_SPEED;jump=Math.max(jump,.001)}
   if(a==='down'){
-    if(jump>0){vy=Math.min(vy,-12);rollOnLand=true} // Land quickly and flow into a roll.
-    else roll=ROLL_TIME;
+    if(roll>0||rollCooldown>0||flightHeight>.5)return;
+    if(jump>0&&!onRoof){vy=Math.min(vy,-12);rollOnLand=true} // Land quickly and flow into a roll.
+    else {roll=ROLL_TIME;rollCooldown=ROLL_TIME+.3;}
   }
 }
-window.addEventListener('keydown',e=>{let a={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'up',w:'up',' ':'up',ArrowDown:'down',s:'down',b:'board',B:'board'}[e.key];if(a){e.preventDefault();action(a)}if(e.key==='Escape')$('#pause').click()});let touch=null, lastTap=0;
+window.addEventListener('keydown',e=>{if(e.repeat)return;let a={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'up',w:'up',' ':'up',ArrowDown:'down',s:'down',b:'board',B:'board'}[e.key];if(a){e.preventDefault();action(a)}if(e.key==='Escape')$('#pause').click()});let touch=null, lastTap=0;
 window.addEventListener('touchstart',e=>{touch=[e.touches[0].clientX,e.touches[0].clientY,performance.now()]},{passive:true});
 window.addEventListener('touchend',e=>{
   if(!touch)return;
@@ -326,8 +336,22 @@ function animate(t){
       speed=Math.min(27,17+distance/500);
       spawn-=s*dt;if(spawn<=0){spawnObject();spawn=21+Math.random()*7}
       player.position.x+=(lane*3-player.position.x)*(1-Math.exp(-12*dt));
-      if(jump>0){jump+=vy*dt;vy-=GRAVITY*dt;if(jump<=0){jump=0;vy=0;if(rollOnLand){roll=ROLL_TIME;rollOnLand=false}}}
-      roll=Math.max(0,roll-dt);
+      // Resolve support against the ramp or roof at the next simulation position.
+      let support=0;
+      if(flightHeight<.5 && vy<=0){
+        for(const o of objects){
+          if(o.kind!=='train'||o.hit||o.clearing||Math.abs(o.group.position.x-player.position.x)>1.05)continue;
+          const local=PLAYER_Z-(o.group.position.z+(s+o.moveExtra)*dt);
+          const height=local>=-9&&local<=1?3.9:(o.hasRamp&&local>1&&local<=7?(7-local)*3.9/6:0);
+          if(height>0 && jump>=height-.4 && jump<=height+.5)support=Math.max(support,height);
+        }
+      }
+      if(support>0){jump=support;vy=0;onRoof=true}
+      else{
+        onRoof=false;
+        if(jump>0){jump+=vy*dt;vy-=GRAVITY*dt;if(jump<=0){jump=0;vy=0;if(rollOnLand&&rollCooldown<=0){roll=ROLL_TIME;rollCooldown=ROLL_TIME+.3}rollOnLand=false}}
+      }
+      roll=Math.max(0,roll-dt);rollCooldown=Math.max(0,rollCooldown-dt);
       invulnerable=Math.max(0,invulnerable-dt);boardCooldown=Math.max(0,boardCooldown-dt);recovery=Math.max(0,recovery-dt);
       updateEffects(dt);
       if(boardRemaining>0){
@@ -343,13 +367,15 @@ function animate(t){
         const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
         const tuck=ease(phase/.16)*(1-ease((phase-.82)/.18));
         const turn=ease((phase-.12)/.76);
-        rollPivot.scale.setScalar(1-.52*tuck);
+        // Fold at the waist rather than shrinking the entire model.
+        torso.rotation.x=-1.1*tuck;
+        rollPivot.position.y=.86+.35*tuck;
         rollPivot.rotation.x=-Math.PI*2*turn;
       }else{
-        rollPivot.scale.setScalar(1);rollPivot.rotation.x=0;
+        rollPivot.rotation.x=0;rollPivot.position.y=.86;torso.rotation.x=0;
       }
       for(const o of objects){
-        const previousZ=o.group.position.z;o.group.position.z+=s*dt;
+        const previousZ=o.group.position.z;o.group.position.z+=(s+o.moveExtra)*dt;
         if(o.clearing){
           o.clearing+=dt;const p=Math.min(1,o.clearing/.38);
           o.group.scale.setScalar(Math.max(.001,1-p));
@@ -371,7 +397,7 @@ function animate(t){
             if(Math.abs(o.group.position.y+1.4-player.position.y)<2.3){coins++;score+=10*(powers.multiplier>0?2:1);o.removed=true}
           }else if(o.kind==='power'){
             if(player.position.y<2.3){collectPower(o.group.userData.powerType);o.removed=true}
-          }else if(flightHeight<.5 && ((o.kind==='train'&&jump<3.9)||(o.kind==='barrier'&&jump<1.15)||(o.kind==='overhead'&&jump<2.7&&(jump>0||roll<=0)))){
+          }else if(flightHeight<.5 && ((o.kind==='train'&&jump<3.75&&!onRoof)||(o.kind==='barrier'&&jump<1.15)||(o.kind==='overhead'&&jump<2.7&&(jump>0||roll<=0)))){
             if(boardRemaining>0){
               boardRemaining=0;board.visible=false;$('#boardStatus').classList.add('hidden');
               invulnerable=1.2;boardCooldown=5;recovery=.55;crashEffect();clearCrashArea();
