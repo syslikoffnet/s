@@ -73,6 +73,9 @@ for(let i=0;i<12;i++){let g=new THREE.Group();g.position.z=20-i*10;scene.add(g);
 for(let side of [-1,1]){let x=side*(8+Math.random()*3),h=4+Math.random()*8; let colors=[0xeebd90,0xe99879,0xe5d4b4,0xa7ced0];let building=mat(colors[Math.floor(Math.random()*colors.length)]);box(4,h,7,building,x,h/2,-5,g);for(let y=2;y<h-1;y+=2)for(let z=-7;z<=-3;z+=2)box(.05,.85,.8,materials.blue,x-side*2.03,y,z,g);box(.22,3,.22,materials.dark,side*6,1.5,-3,g);box(1,.18,.4,materials.dark,side*6,3,-3,g)}}
 // A stylized runner, built from rounded shapes with shoulder and hip pivots.
 const player=new THREE.Group();scene.add(player);player.position.set(0,0,5);
+// Rotate the character around its centre during a roll; the board stays level.
+const rollPivot=new THREE.Group();rollPivot.position.y=.86;player.add(rollPivot);
+const runner=new THREE.Group();runner.position.y=-.86;rollPivot.add(runner);
 const runnerMats={hoodie:new THREE.MeshStandardMaterial({color:0xe9e4d6,map:fabric,roughness:.95}),
   vest:mat(0xe4553d),vestDark:mat(0xb5362b),denim:new THREE.MeshStandardMaterial({color:0x315d83,map:fabric,roughness:.95}),
   denimLight:mat(0x4f86a9),skin:materials.skin,hair:mat(0x563427),sole:mat(0xf8f1dc),shoe:mat(0xb8312d),black:mat(0x263f51),gold:mat(0xf4c943)};
@@ -84,7 +87,7 @@ function capsule(radius,length,material,x,y,z,parent){
   const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(radius,length,5,12),material);
   mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
 }
-const torso=new THREE.Group();torso.position.y=1.3;player.add(torso);
+const torso=new THREE.Group();torso.position.y=1.3;runner.add(torso);
 rounded(1.05,1.38,.64,runnerMats.hoodie,0,.62,0,torso);
 rounded(.84,1.1,.72,runnerMats.vest,0,.58,.03,torso);
 // Hood and backpack are prominent from the player's rear view.
@@ -108,7 +111,7 @@ for(const side of [-1,1]){
   const arm=new THREE.Group();arm.position.set(side*.58,1.14,0);torso.add(arm);
   capsule(.16,.44,runnerMats.hoodie,0,-.27,0,arm);
   rounded(.27,.27,.28,runnerMats.skin,0,-.66,0,arm);
-  const leg=new THREE.Group();leg.position.set(side*.26,1.24,0);player.add(leg);
+  const leg=new THREE.Group();leg.position.set(side*.26,1.24,0);runner.add(leg);
   capsule(.21,.55,runnerMats.denim,0,-.43,0,leg);
   rounded(.43,.2,.72,runnerMats.shoe,0,-1.04,-.1,leg);
   rounded(.45,.1,.74,runnerMats.sole,0,-1.12,-.1,leg);
@@ -126,7 +129,7 @@ for(const x of [-.35,.35])for(const z of [-.55,.55]){
 }
 let boardRemaining=0, invulnerable=0, boardCooldown=0, recovery=0;
 const effects=[];
-let state='menu', lane=0, jump=0, vy=0, roll=0, score=0, coins=0, distance=0, spawn=0, objects=[], speed=17, last=0, time=0;
+let state='menu', lane=0, jump=0, vy=0, roll=0, rollOnLand=false, score=0, coins=0, distance=0, spawn=0, objects=[], speed=17, last=0, time=0;
 const PLAYER_Z=5, GRAVITY=25, JUMP_SPEED=10, ROLL_TIME=.85;
 function disposeObject(o){
   scene.remove(o.group);
@@ -173,7 +176,7 @@ function clearCrashArea(){
     }
   }
 }
-function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
+function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;rollOnLand=false;rollPivot.rotation.x=0;rollPivot.scale.setScalar(1);score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
 function updateHUD(){$('#score').textContent=Math.floor(score).toString().padStart(6,'0');$('#coins').textContent=coins}
 function makeObject(kind, laneIndex, z){
   const group=new THREE.Group(); group.position.set(laneIndex*3,0,z); scene.add(group);
@@ -224,9 +227,9 @@ function action(a){
   if(a==='board'){activateBoard();return}
   if(a==='left')lane=Math.max(-1,lane-1);
   if(a==='right')lane=Math.min(1,lane+1);
-  if(a==='up' && jump===0){roll=0;vy=JUMP_SPEED;jump=.001}
+  if(a==='up' && jump===0){roll=0;rollOnLand=false;vy=JUMP_SPEED;jump=.001}
   if(a==='down'){
-    if(jump>0)vy=Math.min(vy,-12); // Swipe down in the air to land sooner.
+    if(jump>0){vy=Math.min(vy,-12);rollOnLand=true} // Land quickly and flow into a roll.
     else roll=ROLL_TIME;
   }
 }
@@ -271,7 +274,7 @@ function animate(t){
       distance+=s*dt;score+=dt*10;speed=Math.min(27,17+distance/500);
       spawn-=s*dt;if(spawn<=0){spawnObject();spawn=21+Math.random()*7}
       player.position.x+=(lane*3-player.position.x)*(1-Math.exp(-12*dt));
-      if(jump>0){jump+=vy*dt;vy-=GRAVITY*dt;if(jump<=0){jump=0;vy=0}}
+      if(jump>0){jump+=vy*dt;vy-=GRAVITY*dt;if(jump<=0){jump=0;vy=0;if(rollOnLand){roll=ROLL_TIME;rollOnLand=false}}}
       roll=Math.max(0,roll-dt);
       invulnerable=Math.max(0,invulnerable-dt);boardCooldown=Math.max(0,boardCooldown-dt);recovery=Math.max(0,recovery-dt);
       updateEffects(dt);
@@ -282,8 +285,17 @@ function animate(t){
       }
       player.visible=invulnerable<=0||Math.floor(invulnerable*12)%2===0;
       player.position.y=jump;
-      const targetScale=roll>0?.46:1;
-      player.scale.y+=(targetScale-player.scale.y)*(1-Math.exp(-24*dt));
+      // Tuck, rotate one full turn, then unfold. Smooth endpoints avoid snapping.
+      if(roll>0){
+        const phase=1-roll/ROLL_TIME;
+        const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+        const tuck=ease(phase/.16)*(1-ease((phase-.82)/.18));
+        const turn=ease((phase-.12)/.76);
+        rollPivot.scale.setScalar(1-.52*tuck);
+        rollPivot.rotation.x=-Math.PI*2*turn;
+      }else{
+        rollPivot.scale.setScalar(1);rollPivot.rotation.x=0;
+      }
       for(const o of objects){
         const previousZ=o.group.position.z;o.group.position.z+=s*dt;
         if(o.clearing){
@@ -319,8 +331,8 @@ function animate(t){
     // Board riding is a balanced surf stance instead of the running cycle.
     const blend=1-Math.exp(-10*dt);
     limbs.forEach(({arm,leg,side})=>{
-      const armX=riding?-.22+side*.15:swing*side;
-      const legX=riding?.12+side*.16:-swing*side;
+      const armX=roll>0?-1.15:(riding?-.22+side*.15:swing*side);
+      const legX=roll>0?1.05:(riding?.12+side*.16:-swing*side);
       arm.rotation.x+=(armX-arm.rotation.x)*blend;
       leg.rotation.x+=(legX-leg.rotation.x)*blend;
       arm.rotation.z+=((riding?side*.8:side*.12)-arm.rotation.z)*blend;
