@@ -2,7 +2,17 @@ import * as THREE from 'three';
 import './style.css';
 
 const app=document.querySelector('#app');
-app.innerHTML=`<div class="loading screen"><div class="logo">RAIL<span>RUSH</span></div><div class="load-bottom"><p id="loadText">Загружаем город... 0%</p><div class="progress"><i id="bar"></i></div></div></div><div id="world"></div><div class="hud screen"><div class="brand-small">RAIL RUSH<br>ГОРОД ЖДЁТ ТЕБЯ</div><div class="top-right"><div class="stats"><div class="pill"><small>СЧЁТ</small><span id="score">000000</span></div><div class="pill"><small>МОНЕТЫ</small><span class="coin-icon">●</span><span id="coins">0</span></div></div><button class="round" id="pause" aria-label="Пауза">Ⅱ</button></div></div><div class="power-status" id="powerStatus"></div><div class="pickup-toast hidden" id="pickupToast"></div><div class="board-indicator hidden" id="boardStatus">ДОСКА <span id="boardTime">30</span> с</div><div class="side-label">БЕГИ БЕЗ ОСТАНОВКИ<b>ГОРОДСКИЕ УЛИЦЫ ✦</b></div><div class="menu screen"><div class="logo">RAIL<span>RUSH</span></div><div class="menu-content"><div class="eyebrow">БЕСКОНЕЧНОЕ ПРИКЛЮЧЕНИЕ</div><div class="wallet" id="wallet"></div><button class="play" id="start">ИГРАТЬ! &nbsp;▶</button><button class="roster-button" id="openRoster">✦ &nbsp; ПЕРСОНАЖИ</button><div class="hint"><kbd>←</kbd><kbd>→</kbd> двигаться &nbsp; <kbd>↑</kbd> прыгать &nbsp; <kbd>↓</kbd> кувырок &nbsp; <kbd>B</kbd> доска</div><div class="touch-tip">Свайпай для движения · два касания — доска</div></div></div><div class="roster screen hidden"><div class="roster-panel"><div class="roster-title">ТВОЯ КОМАНДА</div><p>Выбери своего бегуна</p><div class="roster-options" id="rosterOptions"></div><button class="play" id="closeRoster">ГОТОВО ✓</button></div></div><div class="gameover screen"><div class="card"><h2 id="endTitle">ОТЛИЧНЫЙ ЗАБЕГ!</h2><p id="endMessage">Попробуешь ещё раз?</p><div class="results"><div><span>СЧЁТ</span><b id="finalScore">0</b></div><div><span>МОНЕТЫ</span><b id="finalCoins">0</b></div></div><button class="revive-button hidden" id="revive">ПРОДОЛЖИТЬ 🔑 1</button><button class="play" id="restart">ЕЩЁ РАЗ ▶</button></div></div>`;
+app.innerHTML=`
+<div class="loading screen">
+  <div class="loading-art"></div><div class="loading-shade"></div>
+  <div class="loading-caption"><div class="load-label"><span id="loadText">Загружаем город... 0%</span><b>●</b></div><div class="progress"><i id="bar"></i></div><p>ПРИГОТОВЬСЯ К ЗАБЕГУ!</p></div>
+</div>
+<div id="world"></div>
+<div class="hud screen hidden"><div class="hud-left"><div class="score-mark">★</div><div class="hud-score"><small>СЧЁТ</small><span id="score">000000</span></div></div><div class="hud-right"><div class="coin-pill"><span class="coin-icon">●</span><span id="coins">0</span></div><button class="round" id="pause" aria-label="Пауза">Ⅱ</button></div></div>
+<div class="power-status" id="powerStatus"></div><div class="pickup-toast hidden" id="pickupToast"></div><div class="board-indicator hidden" id="boardStatus">ДОСКА <span id="boardTime">30</span> с</div>
+<div class="menu screen"><div class="menu-top"><div class="menu-balance" id="wallet"></div></div><div class="menu-logo" role="img" aria-label="Subway Surfers"></div><div class="menu-content"><button class="play" id="start"><span>ИГРАТЬ</span><b>▶</b></button><p class="hint">СТРЕЛКИ — ДВИЖЕНИЕ &nbsp; · &nbsp; B — ДОСКА</p><p class="touch-tip">СВАЙП — ДВИЖЕНИЕ &nbsp; · &nbsp; ДВОЙНОЙ ТАП — ДОСКА</p></div><button class="roster-button" id="openRoster"><span class="roster-icon">★</span><span>ПЕРСОНАЖИ</span></button></div>
+<div class="roster screen hidden"><div class="roster-panel"><div class="panel-ribbon">ПЕРСОНАЖИ</div><p>ВЫБЕРИ БЕГУНА</p><div class="roster-options" id="rosterOptions"></div><button class="play" id="closeRoster"><span>ГОТОВО</span><b>✓</b></button></div></div>
+<div class="gameover screen"><div class="card"><div class="panel-ribbon" id="endTitle">ЗАБЕГ ОКОНЧЕН</div><p id="endMessage"></p><div class="results"><div><span>СЧЁТ</span><b id="finalScore">0</b></div><div><span>МОНЕТЫ</span><b id="finalCoins">0</b></div></div><button class="revive-button hidden" id="revive">ПРОДОЛЖИТЬ 🔑 1</button><button class="play" id="restart">ЕЩЁ РАЗ ▶</button><button class="menu-return" id="returnMenu">В МЕНЮ</button></div></div>`;
 const $=s=>document.querySelector(s), loading=$('.loading'), menu=$('.menu'), gameover=$('.gameover');
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x83d9ed); scene.fog=new THREE.Fog(0x83d9ed,24,90);
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,150); camera.position.set(0,6.1,11.5); camera.lookAt(0,1,-12);
@@ -170,7 +180,7 @@ const progressKey='rail-rush-progress-v1';
 let progress={coins:0,keys:0,best:0};
 try{const data=JSON.parse(localStorage.getItem(progressKey));if(data&&typeof data==='object')for(const key of Object.keys(progress))if(Number.isFinite(data[key])&&data[key]>=0)progress[key]=Math.floor(data[key])}catch{}
 function saveProgress(){try{localStorage.setItem(progressKey,JSON.stringify(progress))}catch{}}
-function updateWallet(){$('#wallet').textContent=`● ${progress.coins}   🔑 ${progress.keys}   ★ ${progress.best}`}
+function updateWallet(){$('#wallet').innerHTML=`<span><i class="wallet-coin">●</i> ${progress.coins}</span><span><i class="wallet-key">◆</i> ${progress.keys}</span><span><i class="wallet-star">★</i> ${progress.best}</span>`}
 function addCoins(n){coins+=n;progress.coins+=n;saveProgress();updateWallet()}
 function addKeys(n){progress.keys+=n;saveProgress();updateWallet()}
 let toastTimer;
@@ -290,13 +300,18 @@ function end(){
   $('#finalScore').textContent=Math.floor(score);$('#finalCoins').textContent=coins;gameover.style.display='flex';$('#restart').textContent='ЕЩЁ РАЗ ▶';
   const revive=$('#revive');revive.textContent=`ПРОДОЛЖИТЬ 🔑 ${cost}`;revive.classList.toggle('hidden',progress.keys<cost);
 }
-function start(){reset();state='playing';menu.classList.add('hidden');gameover.style.display='none';$('#revive').classList.add('hidden');$('#pause').textContent='Ⅱ'}
+function start(){reset();state='playing';menu.classList.add('hidden');$('.hud').classList.remove('hidden');gameover.style.display='none';$('#revive').classList.add('hidden');$('#pause').textContent='Ⅱ'}
 $('#revive').onclick=()=>{
   const cost=2**Math.min(revivalCount,10);
   if(state!=='over'||progress.keys<cost)return;
   progress.keys-=cost;revivalCount++;saveProgress();updateWallet();
   clearCrashArea();invulnerable=2;recovery=.55;roll=0;jump=0;vy=0;onRoof=false;player.position.y=0;
   gameover.style.display='none';state='playing';
+};
+$('#returnMenu').onclick=()=>{
+  if(state==='playing')return;
+  progress.best=Math.max(progress.best,Math.floor(score));saveProgress();updateWallet();
+  reset();state='menu';menu.classList.remove('hidden');$('.hud').classList.add('hidden');gameover.style.display='none';
 };
 $('#start').onclick=start;
 $('#restart').onclick=()=>{if(state==='paused'){state='playing';gameover.style.display='none';$('#pause').textContent='Ⅱ'}else start()};
