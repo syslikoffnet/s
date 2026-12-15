@@ -1,0 +1,6 @@
+{
+  "appId": "com.railrush.game",
+  "appName": "Rail Rush",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#80d9ed" }
+}

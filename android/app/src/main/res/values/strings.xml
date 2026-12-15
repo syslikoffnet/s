@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Rail Rush</string>
+    <string name="title_activity_main">Rail Rush</string>
+    <string name="package_name">com.railrush.game</string>
+    <string name="custom_url_scheme">com.railrush.game</string>
+</resources>
