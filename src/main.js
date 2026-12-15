@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 
 const app=document.querySelector('#app');
-app.innerHTML=`<div class="loading screen"><div class="logo">RAIL<span>RUSH</span></div><div class="load-bottom"><p id="loadText">Загружаем город... 0%</p><div class="progress"><i id="bar"></i></div></div></div><div id="world"></div><div class="hud screen"><div class="brand-small">RAIL RUSH<br>ГОРОД ЖДЁТ ТЕБЯ</div><div class="top-right"><div class="stats"><div class="pill"><small>СЧЁТ</small><span id="score">000000</span></div><div class="pill"><small>МОНЕТЫ</small><span class="coin-icon">●</span><span id="coins">0</span></div></div><button class="round" id="pause" aria-label="Пауза">Ⅱ</button></div></div><div class="board-indicator hidden" id="boardStatus">ДОСКА <span id="boardTime">30</span> с</div><div class="side-label">БЕГИ БЕЗ ОСТАНОВКИ<b>ГОРОДСКИЕ УЛИЦЫ ✦</b></div><div class="menu screen"><div class="logo">RAIL<span>RUSH</span></div><div class="menu-content"><div class="eyebrow">БЕСКОНЕЧНОЕ ПРИКЛЮЧЕНИЕ</div><button class="play" id="start">ИГРАТЬ! &nbsp;▶</button><div class="hint"><kbd>←</kbd><kbd>→</kbd> двигаться &nbsp; <kbd>↑</kbd> прыгать &nbsp; <kbd>↓</kbd> кувырок &nbsp; <kbd>B</kbd> доска</div><div class="touch-tip">Свайпай для движения · два касания — доска</div></div></div><div class="gameover screen"><div class="card"><h2 id="endTitle">ОТЛИЧНЫЙ ЗАБЕГ!</h2><p id="endMessage">Попробуешь ещё раз?</p><div class="results"><div><span>СЧЁТ</span><b id="finalScore">0</b></div><div><span>МОНЕТЫ</span><b id="finalCoins">0</b></div></div><button class="play" id="restart">ЕЩЁ РАЗ ▶</button></div></div>`;
+app.innerHTML=`<div class="loading screen"><div class="logo">RAIL<span>RUSH</span></div><div class="load-bottom"><p id="loadText">Загружаем город... 0%</p><div class="progress"><i id="bar"></i></div></div></div><div id="world"></div><div class="hud screen"><div class="brand-small">RAIL RUSH<br>ГОРОД ЖДЁТ ТЕБЯ</div><div class="top-right"><div class="stats"><div class="pill"><small>СЧЁТ</small><span id="score">000000</span></div><div class="pill"><small>МОНЕТЫ</small><span class="coin-icon">●</span><span id="coins">0</span></div></div><button class="round" id="pause" aria-label="Пауза">Ⅱ</button></div></div><div class="power-status" id="powerStatus"></div><div class="board-indicator hidden" id="boardStatus">ДОСКА <span id="boardTime">30</span> с</div><div class="side-label">БЕГИ БЕЗ ОСТАНОВКИ<b>ГОРОДСКИЕ УЛИЦЫ ✦</b></div><div class="menu screen"><div class="logo">RAIL<span>RUSH</span></div><div class="menu-content"><div class="eyebrow">БЕСКОНЕЧНОЕ ПРИКЛЮЧЕНИЕ</div><button class="play" id="start">ИГРАТЬ! &nbsp;▶</button><button class="roster-button" id="openRoster">✦ &nbsp; ПЕРСОНАЖИ</button><div class="hint"><kbd>←</kbd><kbd>→</kbd> двигаться &nbsp; <kbd>↑</kbd> прыгать &nbsp; <kbd>↓</kbd> кувырок &nbsp; <kbd>B</kbd> доска</div><div class="touch-tip">Свайпай для движения · два касания — доска</div></div></div><div class="roster screen hidden"><div class="roster-panel"><div class="roster-title">ТВОЯ КОМАНДА</div><p>Выбери своего бегуна</p><div class="roster-options" id="rosterOptions"></div><button class="play" id="closeRoster">ГОТОВО ✓</button></div></div><div class="gameover screen"><div class="card"><h2 id="endTitle">ОТЛИЧНЫЙ ЗАБЕГ!</h2><p id="endMessage">Попробуешь ещё раз?</p><div class="results"><div><span>СЧЁТ</span><b id="finalScore">0</b></div><div><span>МОНЕТЫ</span><b id="finalCoins">0</b></div></div><button class="play" id="restart">ЕЩЁ РАЗ ▶</button></div></div>`;
 const $=s=>document.querySelector(s), loading=$('.loading'), menu=$('.menu'), gameover=$('.gameover');
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x83d9ed); scene.fog=new THREE.Fog(0x83d9ed,24,90);
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,150); camera.position.set(0,6.1,11.5); camera.lookAt(0,1,-12);
@@ -118,6 +118,13 @@ for(const side of [-1,1]){
   for(let i=0;i<3;i++)box(.24,.025,.035,runnerMats.sole,0,-.93,-.18+i*.11,leg);
   limbs.push({arm,leg,side});
 }
+// The flight pack is attached to the runner and only appears during flight.
+const flightPack=new THREE.Group();flightPack.visible=false;torso.add(flightPack);
+for(const x of [-.23,.23]){
+  cylinder(.13,.16,.7,materials.blue,x,.72,.68,flightPack);
+  cylinder(.11,.11,.12,materials.dark,x,.3,.68,flightPack);
+  const flame=new THREE.Mesh(new THREE.ConeGeometry(.12,.55,10),materials.yellow);flame.rotation.x=Math.PI;flame.position.set(x,.02,.68);flightPack.add(flame);
+}
 // All movement is measured in world units and seconds, independent of frame rate.
 // The board is attached to the runner, so it follows lane changes and jumps.
 const board=new THREE.Group(); player.add(board); board.visible=false;
@@ -128,6 +135,23 @@ for(const x of [-.35,.35])for(const z of [-.55,.55]){
   const wheel=cylinder(.13,.13,.12,materials.dark,x,.1,z,board,12);wheel.rotation.z=Math.PI/2;
 }
 let boardRemaining=0, invulnerable=0, boardCooldown=0, recovery=0;
+const powerInfo={magnet:{name:'МАГНИТ',icon:'U',color:0xf15554,duration:15},sneakers:{name:'СУПЕРБОТИНКИ',icon:'↑',color:0x69d454,duration:15},jetpack:{name:'РАНЕЦ',icon:'✈',color:0x4ac9ec,duration:12},multiplier:{name:'x2',icon:'2×',color:0xffc635,duration:15},pogo:{name:'ПРЫГУН',icon:'↟',color:0xd878e8,duration:0}};
+let powers={magnet:0,sneakers:0,jetpack:0,multiplier:0},flightHeight=0,powerSpawn=130;
+const powerMats={},powerIcons={};
+for(const [key,info] of Object.entries(powerInfo)){
+  powerMats[key]=new THREE.MeshStandardMaterial({color:info.color,emissive:info.color,emissiveIntensity:.3,roughness:.5});
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 80px sans-serif';ctx.fillText(info.icon,64,69);
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+  powerIcons[key]=new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false});
+}
+function updatePowerHUD(){
+  $('#powerStatus').innerHTML=Object.entries(powers).filter(([,seconds])=>seconds>0).map(([key,seconds])=>`<div class="power-pill"><b>${powerInfo[key].icon}</b> ${powerInfo[key].name} <span>${Math.ceil(seconds)}с</span></div>`).join('');
+}
+function collectPower(type){
+  if(type==='pogo'){if(flightHeight<.5){jump=Math.max(jump,.01);vy=18}return}
+  powers[type]=powerInfo[type].duration;
+}
 const effects=[];
 let state='menu', lane=0, jump=0, vy=0, roll=0, rollOnLand=false, score=0, coins=0, distance=0, spawn=0, objects=[], speed=17, last=0, time=0;
 const PLAYER_Z=5, GRAVITY=25, JUMP_SPEED=10, ROLL_TIME=.85;
@@ -171,17 +195,22 @@ function clearCrashArea(){
   for(const o of objects){
     const front=o.kind==='train'?o.group.position.z+1:o.group.position.z+o.depth/2;
     const back=o.kind==='train'?o.group.position.z-9:o.group.position.z-o.depth/2;
-    if(o.kind!=='coin' && front>=PLAYER_Z-18 && back<=PLAYER_Z+5 && Math.abs(o.group.position.x-player.position.x)<6.5){
+    if(o.kind!=='coin' && o.kind!=='power' && front>=PLAYER_Z-18 && back<=PLAYER_Z+5 && Math.abs(o.group.position.x-player.position.x)<6.5){
       o.clearing=0.001;o.hit=true;o.clearDirection=Math.sign(o.group.position.x-player.position.x)||1;
     }
   }
 }
-function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;rollOnLand=false;rollPivot.rotation.x=0;rollPivot.scale.setScalar(1);score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
+function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;rollOnLand=false;rollPivot.rotation.x=0;rollPivot.scale.setScalar(1);score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;powers={magnet:0,sneakers:0,jetpack:0,multiplier:0};flightHeight=0;powerSpawn=130;updatePowerHUD();board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
 function updateHUD(){$('#score').textContent=Math.floor(score).toString().padStart(6,'0');$('#coins').textContent=coins}
 function makeObject(kind, laneIndex, z){
   const group=new THREE.Group(); group.position.set(laneIndex*3,0,z); scene.add(group);
   let depth=.55;
-  if(kind==='coin'){
+  if(kind==='power'){
+    const keys=Object.keys(powerInfo);const type=keys[Math.floor(Math.random()*keys.length)];group.userData.powerType=type;
+    const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.7,0),powerMats[type]);orb.position.y=1.55;group.add(orb);
+    const icon=new THREE.Sprite(powerIcons[type]);icon.position.set(0,1.55,.55);icon.scale.set(1,1,1);group.add(icon);depth=.5;
+  }else if(kind==='coin'){
+    if(powers.jetpack>0)group.position.y=6;
     const c=cylinder(.42,.42,.12,materials.yellow,0,1.4,0,group,24);c.rotation.x=Math.PI/2;
     const rim=new THREE.Mesh(new THREE.TorusGeometry(.31,.035,6,24),materials.white);rim.position.set(0,1.4,.07);group.add(rim);
     const mark=box(.1,.38,.035,materials.white,0,1.4,.08,group);mark.rotation.z=-.35;
@@ -206,7 +235,8 @@ function makeObject(kind, laneIndex, z){
 }
 function spawnObject(){
   const chosen=Math.floor(Math.random()*3)-1, r=Math.random();
-  if(r<.28){
+  if(powerSpawn<=0 && powers.jetpack<=0){makeObject('power',chosen,-75);powerSpawn=200+Math.random()*130;
+  }else if(r<.28){
     for(let i=0;i<6;i++)makeObject('coin',chosen,-75-i*2);
   }else{
     makeObject(r<.52?'barrier':r<.72?'overhead':'train',chosen,-75);
@@ -218,6 +248,22 @@ function spawnObject(){
 function end(){state='over';$('#endTitle').textContent='ОТЛИЧНЫЙ ЗАБЕГ!';$('#endMessage').textContent='Попробуешь ещё раз?';$('#finalScore').textContent=Math.floor(score);$('#finalCoins').textContent=coins;gameover.style.display='flex';$('#restart').textContent='ЕЩЁ РАЗ ▶'}
 function start(){reset();state='playing';menu.classList.add('hidden');gameover.style.display='none';$('#pause').textContent='Ⅱ'}
 $('#start').onclick=start;$('#restart').onclick=()=>{if(state==='paused'){state='playing';gameover.style.display='none';$('#pause').textContent='Ⅱ'}else start()};$('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#endTitle').textContent='ПАУЗА';$('#endMessage').textContent='Немного передохнём?';$('#finalScore').textContent=Math.floor(score);$('#finalCoins').textContent=coins;$('#restart').textContent='ПРОДОЛЖИТЬ ▶';gameover.style.display='flex';$('#pause').textContent='▶'}else if(state==='paused'){$('#restart').click()}};
+const characters=[
+  {name:'МАКС',tag:'СТРИТ-РАЙДЕР',vest:0xe4553d,pants:0x315d83,hoodie:0xe9e4d6,skin:0xd99a71,hair:0x563427},
+  {name:'ЛУНА',tag:'ГОРОДСКАЯ ВОЛНА',vest:0x8b59c9,pants:0x27566b,hoodie:0xf6cdd7,skin:0xc58661,hair:0x30283d},
+  {name:'КАЙ',tag:'СОЛНЕЧНЫЙ СТИЛЬ',vest:0xe49e32,pants:0x397b74,hoodie:0xd9f4ed,skin:0x986245,hair:0x29252c}
+];
+let selectedCharacter=0;try{selectedCharacter=Math.max(0,Math.min(characters.length-1,Number(localStorage.getItem('rail-character'))||0))}catch{}
+function selectCharacter(index){
+  selectedCharacter=index;const c=characters[index];
+  runnerMats.vest.color.setHex(c.vest);runnerMats.denim.color.setHex(c.pants);runnerMats.hoodie.color.setHex(c.hoodie);runnerMats.skin.color.setHex(c.skin);runnerMats.hair.color.setHex(c.hair);
+  try{localStorage.setItem('rail-character',String(index))}catch{}
+  $('#rosterOptions').innerHTML=characters.map((item,i)=>`<button class="character-card ${i===index?'selected':''}" data-index="${i}"><i style="--outfit:#${item.vest.toString(16).padStart(6,'0')};--skin:#${item.skin.toString(16).padStart(6,'0')}"></i><b>${item.name}</b><small>${item.tag}</small></button>`).join('');
+  document.querySelectorAll('.character-card').forEach(button=>button.onclick=()=>selectCharacter(Number(button.dataset.index)));
+}
+selectCharacter(selectedCharacter);
+$('#openRoster').onclick=()=>$('.roster').classList.remove('hidden');
+$('#closeRoster').onclick=()=>$('.roster').classList.add('hidden');
 function activateBoard(){
   if(state!=='playing'||boardRemaining>0||boardCooldown>0)return;
   boardRemaining=30;board.visible=true;$('#boardStatus').classList.remove('hidden');
@@ -227,7 +273,7 @@ function action(a){
   if(a==='board'){activateBoard();return}
   if(a==='left')lane=Math.max(-1,lane-1);
   if(a==='right')lane=Math.min(1,lane+1);
-  if(a==='up' && jump===0){roll=0;rollOnLand=false;vy=JUMP_SPEED;jump=.001}
+  if(a==='up' && jump===0 && flightHeight<.5){roll=0;rollOnLand=false;vy=powers.sneakers>0?16:JUMP_SPEED;jump=.001}
   if(a==='down'){
     if(jump>0){vy=Math.min(vy,-12);rollOnLand=true} // Land quickly and flow into a roll.
     else roll=ROLL_TIME;
@@ -250,9 +296,9 @@ function updateCamera(dt){
   const portrait=innerWidth<innerHeight;
   const targetX=player.position.x;
   camera.position.x+=(targetX-camera.position.x)*(1-Math.exp(-10*dt));
-  const targetY=(portrait?7:6.1)+jump*.18+(state==='playing'&&boardRemaining<=0?Math.sin(time*12)*.025:0);
+  const targetY=(portrait?7:6.1)+jump*.18+flightHeight*.75+(state==='playing'&&boardRemaining<=0?Math.sin(time*12)*.025:0);
   camera.position.y+=(targetY-camera.position.y)*(1-Math.exp(-4*dt));
-  camera.lookAt(camera.position.x,1.15+jump*.1,-10);
+  camera.lookAt(camera.position.x,1.15+jump*.1+flightHeight*.7,-10);
 }
 function resize(){
   const aspect=innerWidth/innerHeight;
@@ -271,7 +317,13 @@ function animate(t){
     gravel.offset.y=(gravel.offset.y-s*dt/3)%1;
     segments.forEach(g=>{g.position.z+=s*dt;if(g.position.z>30)g.position.z-=120});
     if(state==='playing'){
-      distance+=s*dt;score+=dt*10;speed=Math.min(27,17+distance/500);
+      distance+=s*dt;score+=dt*10*(powers.multiplier>0?2:1);powerSpawn-=s*dt;
+      for(const key of Object.keys(powers))powers[key]=Math.max(0,powers[key]-dt);
+      const previousFlight=flightHeight;
+      flightHeight+=((powers.jetpack>0?7:0)-flightHeight)*(1-Math.exp(-3*dt));
+      if(previousFlight>=.5 && flightHeight<.5){clearCrashArea();invulnerable=Math.max(invulnerable,.8)}
+      if(flightHeight<.02)flightHeight=0;
+      speed=Math.min(27,17+distance/500);
       spawn-=s*dt;if(spawn<=0){spawnObject();spawn=21+Math.random()*7}
       player.position.x+=(lane*3-player.position.x)*(1-Math.exp(-12*dt));
       if(jump>0){jump+=vy*dt;vy-=GRAVITY*dt;if(jump<=0){jump=0;vy=0;if(rollOnLand){roll=ROLL_TIME;rollOnLand=false}}}
@@ -279,12 +331,12 @@ function animate(t){
       invulnerable=Math.max(0,invulnerable-dt);boardCooldown=Math.max(0,boardCooldown-dt);recovery=Math.max(0,recovery-dt);
       updateEffects(dt);
       if(boardRemaining>0){
-        boardRemaining=Math.max(0,boardRemaining-dt);
+        if(flightHeight<.5)boardRemaining=Math.max(0,boardRemaining-dt);
         $('#boardTime').textContent=Math.ceil(boardRemaining);
         if(!boardRemaining){board.visible=false;$('#boardStatus').classList.add('hidden')}
       }
       player.visible=invulnerable<=0||Math.floor(invulnerable*12)%2===0;
-      player.position.y=jump;
+      player.position.y=jump+flightHeight;
       // Tuck, rotate one full turn, then unfold. Smooth endpoints avoid snapping.
       if(roll>0){
         const phase=1-roll/ROLL_TIME;
@@ -307,15 +359,19 @@ function animate(t){
           continue;
         }
         if(o.kind==='coin')o.group.rotation.y+=dt*4;
+        if(o.kind==='power'){o.group.children[0].rotation.y+=dt*2;o.group.children[0].position.y=1.55+Math.sin(time*4)*.13}
+        if(o.kind==='coin' && powers.magnet>0 && Math.abs(o.group.position.z-PLAYER_Z)<6 && Math.abs(o.group.position.x-player.position.x)<6 && Math.abs(o.group.position.y+1.4-player.position.y)<8){coins++;score+=10*(powers.multiplier>0?2:1);o.removed=true;continue}
         // Sweep along the track, so a slow frame cannot skip a collision.
         const front=o.kind==='train'?1:o.depth/2;
         const back=o.kind==='train'?-9:-o.depth/2;
         const overlapsZ=previousZ+back<=PLAYER_Z+.38 && o.group.position.z+front>=PLAYER_Z-.38;
-        const overlapsX=Math.abs(o.group.position.x-player.position.x)<(o.kind==='coin'?.75:1.35);
+        const overlapsX=Math.abs(o.group.position.x-player.position.x)<((o.kind==='coin'||o.kind==='power')?.75:1.35);
         if(!o.removed && !o.hit && overlapsZ && overlapsX){
           if(o.kind==='coin'){
-            if(jump<2.3){coins++;score+=10;o.removed=true}
-          }else if(o.kind==='train'||(o.kind==='barrier'&&jump<1.15)||(o.kind==='overhead'&&(jump>0||roll<=0))){
+            if(Math.abs(o.group.position.y+1.4-player.position.y)<2.3){coins++;score+=10*(powers.multiplier>0?2:1);o.removed=true}
+          }else if(o.kind==='power'){
+            if(player.position.y<2.3){collectPower(o.group.userData.powerType);o.removed=true}
+          }else if(flightHeight<.5 && ((o.kind==='train'&&jump<3.9)||(o.kind==='barrier'&&jump<1.15)||(o.kind==='overhead'&&jump<2.7&&(jump>0||roll<=0)))){
             if(boardRemaining>0){
               boardRemaining=0;board.visible=false;$('#boardStatus').classList.add('hidden');
               invulnerable=1.2;boardCooldown=5;recovery=.55;crashEffect();clearCrashArea();
@@ -324,23 +380,25 @@ function animate(t){
         }
       }
       objects=objects.filter(o=>{if(o.removed||o.group.position.z>25){disposeObject(o);return false}return true});
-      updateHUD();
+      updateHUD();updatePowerHUD();
     }
-    const riding=boardRemaining>0;
+    const riding=boardRemaining>0 && flightHeight<.5;
+    const flying=flightHeight>.5;
+    flightPack.visible=flying;board.visible=boardRemaining>0&&!flying;
     const swing=Math.sin(time*12)*.6;
     // Board riding is a balanced surf stance instead of the running cycle.
     const blend=1-Math.exp(-10*dt);
     limbs.forEach(({arm,leg,side})=>{
-      const armX=roll>0?-1.15:(riding?-.22+side*.15:swing*side);
-      const legX=roll>0?1.05:(riding?.12+side*.16:-swing*side);
+      const armX=flying?-.8:(roll>0?-1.15:(riding?-.22+side*.15:swing*side));
+      const legX=flying?.25:(roll>0?1.05:(riding?.12+side*.16:-swing*side));
       arm.rotation.x+=(armX-arm.rotation.x)*blend;
       leg.rotation.x+=(legX-leg.rotation.x)*blend;
-      arm.rotation.z+=((riding?side*.8:side*.12)-arm.rotation.z)*blend;
+      arm.rotation.z+=((flying?side*.55:riding?side*.8:side*.12)-arm.rotation.z)*blend;
       leg.rotation.z+=((riding?side*.12:0)-leg.rotation.z)*blend;
     });
     const surfSway=riding?Math.sin(time*4)*.055:Math.sin(time*12)*.035;
     torso.rotation.z=surfSway;
-    torso.rotation.y+=( (riding?.22:0)-torso.rotation.y)*blend;
+    torso.rotation.y+=( (riding?.48:0)-torso.rotation.y)*blend;
     board.position.y=riding?.15+Math.sin(time*7)*.07:0;
     board.rotation.z=riding?Math.sin(time*4)*.05:0;
     player.rotation.z=(lane*3-player.position.x)*-.06+surfSway*.35;
