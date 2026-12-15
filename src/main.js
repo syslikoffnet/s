@@ -69,7 +69,7 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(70,180),groundMaterial);
 ground.rotation.x=-Math.PI/2;ground.position.set(0,-.05,-45);ground.receiveShadow=true;scene.add(ground);
 // Repeating track sections and city scenery.
 const segments=[];
-for(let i=0;i<12;i++){let g=new THREE.Group();g.position.z=-i*10;scene.add(g);segments.push(g);for(let lane=-1;lane<=1;lane++){let x=lane*3; box(.13,.14,10,materials.rail,x-.85,.04,-5,g);box(.13,.14,10,materials.rail,x+.85,.04,-5,g);for(let z=-.5;z>-10;z-=1.25)box(2,.12,.25,materials.wood,x,0,z,g)}
+for(let i=0;i<12;i++){let g=new THREE.Group();g.position.z=20-i*10;scene.add(g);segments.push(g);for(let lane=-1;lane<=1;lane++){let x=lane*3; box(.13,.14,10,materials.rail,x-.85,.04,-5,g);box(.13,.14,10,materials.rail,x+.85,.04,-5,g);for(let z=-.5;z>-10;z-=1.25)box(2,.12,.25,materials.wood,x,0,z,g)}
 for(let side of [-1,1]){let x=side*(8+Math.random()*3),h=4+Math.random()*8; let colors=[0xeebd90,0xe99879,0xe5d4b4,0xa7ced0];let building=mat(colors[Math.floor(Math.random()*colors.length)]);box(4,h,7,building,x,h/2,-5,g);for(let y=2;y<h-1;y+=2)for(let z=-7;z<=-3;z+=2)box(.05,.85,.8,materials.blue,x-side*2.03,y,z,g);box(.22,3,.22,materials.dark,side*6,1.5,-3,g);box(1,.18,.4,materials.dark,side*6,3,-3,g)}}
 // A stylized runner, built from rounded shapes with shoulder and hip pivots.
 const player=new THREE.Group();scene.add(player);player.position.set(0,0,5);
@@ -124,15 +124,56 @@ box(.55,.08,1.2,materials.yellow,0,.23,0,board);
 for(const x of [-.35,.35])for(const z of [-.55,.55]){
   const wheel=cylinder(.13,.13,.12,materials.dark,x,.1,z,board,12);wheel.rotation.z=Math.PI/2;
 }
-let boardRemaining=0, invulnerable=0;
+let boardRemaining=0, invulnerable=0, boardCooldown=0, recovery=0;
+const effects=[];
 let state='menu', lane=0, jump=0, vy=0, roll=0, score=0, coins=0, distance=0, spawn=0, objects=[], speed=17, last=0, time=0;
 const PLAYER_Z=5, GRAVITY=25, JUMP_SPEED=10, ROLL_TIME=.85;
 function disposeObject(o){
   scene.remove(o.group);
   o.group.traverse(child=>{if(child.isMesh) child.geometry.dispose()});
 }
-function clearObjects(){objects.forEach(disposeObject);objects=[]}
-function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
+function clearEffects(){
+  for(const effect of effects){scene.remove(effect.group);effect.geometry.dispose();effect.ringGeometry.dispose();effect.materials.forEach(m=>m.dispose())}
+  effects.length=0;
+}
+function clearObjects(){objects.forEach(disposeObject);objects=[];clearEffects()}
+function crashEffect(){
+  const group=new THREE.Group();group.position.set(player.position.x,.75+jump,PLAYER_Z);scene.add(group);
+  const geometry=new THREE.TetrahedronGeometry(.18,0);
+  const colors=[0xffe071,0xff834a,0xffebc7,0x55e2ed];
+  const effectMaterials=colors.map(color=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:1,depthWrite:false}));
+  const particles=[];
+  for(let i=0;i<26;i++){
+    const mesh=new THREE.Mesh(geometry,effectMaterials[i%effectMaterials.length]);
+    const angle=i/26*Math.PI*2;
+    mesh.scale.setScalar(.55+Math.random()*.9);group.add(mesh);
+    particles.push({mesh,vx:Math.cos(angle)*(2+Math.random()*4),vy:1+Math.random()*5,vz:Math.sin(angle)*(2+Math.random()*4),spin:3+Math.random()*7});
+  }
+  const ringMaterial=new THREE.MeshBasicMaterial({color:0xffe6a2,transparent:true,opacity:.9,side:THREE.DoubleSide,depthWrite:false});
+  const ringGeometry=new THREE.RingGeometry(.83,1,32);
+  const ring=new THREE.Mesh(ringGeometry,ringMaterial);ring.rotation.x=-Math.PI/2;ring.position.y=-.55;group.add(ring);
+  effects.push({group,geometry,materials:[...effectMaterials,ringMaterial],particles,ring,ringGeometry,age:0});
+}
+function updateEffects(dt){
+  for(let i=effects.length-1;i>=0;i--){
+    const e=effects[i];e.age+=dt;
+    const alpha=Math.max(0,1-e.age/.55);e.materials.forEach(m=>m.opacity=alpha);
+    e.ring.scale.setScalar(1+e.age*7);
+    for(const p of e.particles){p.mesh.position.x+=p.vx*dt;p.mesh.position.y+=p.vy*dt;p.mesh.position.z+=p.vz*dt;p.vy-=11*dt;p.mesh.rotation.x+=p.spin*dt;p.mesh.rotation.y+=p.spin*.7*dt}
+    if(e.age>=.55){scene.remove(e.group);e.geometry.dispose();e.ringGeometry.dispose();e.materials.forEach(m=>m.dispose());effects.splice(i,1)}
+  }
+}
+function clearCrashArea(){
+  // Remove only dangerous objects near the impact, with a short animated burst.
+  for(const o of objects){
+    const front=o.kind==='train'?o.group.position.z+1:o.group.position.z+o.depth/2;
+    const back=o.kind==='train'?o.group.position.z-9:o.group.position.z-o.depth/2;
+    if(o.kind!=='coin' && front>=PLAYER_Z-18 && back<=PLAYER_Z+5 && Math.abs(o.group.position.x-player.position.x)<6.5){
+      o.clearing=0.001;o.hit=true;o.clearDirection=Math.sign(o.group.position.x-player.position.x)||1;
+    }
+  }
+}
+function reset(){clearObjects();lane=0;jump=0;vy=0;roll=0;score=0;coins=0;distance=0;spawn=18;speed=17;boardRemaining=0;invulnerable=0;boardCooldown=0;recovery=0;board.visible=false;$('#boardStatus').classList.add('hidden');player.position.set(0,0,PLAYER_Z);player.scale.set(1,1,1);player.rotation.set(0,0,0);player.visible=true;camera.position.x=0;updateHUD()}
 function updateHUD(){$('#score').textContent=Math.floor(score).toString().padStart(6,'0');$('#coins').textContent=coins}
 function makeObject(kind, laneIndex, z){
   const group=new THREE.Group(); group.position.set(laneIndex*3,0,z); scene.add(group);
@@ -175,7 +216,7 @@ function end(){state='over';$('#endTitle').textContent='ОТЛИЧНЫЙ ЗАБ�
 function start(){reset();state='playing';menu.classList.add('hidden');gameover.style.display='none';$('#pause').textContent='Ⅱ'}
 $('#start').onclick=start;$('#restart').onclick=()=>{if(state==='paused'){state='playing';gameover.style.display='none';$('#pause').textContent='Ⅱ'}else start()};$('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#endTitle').textContent='ПАУЗА';$('#endMessage').textContent='Немного передохнём?';$('#finalScore').textContent=Math.floor(score);$('#finalCoins').textContent=coins;$('#restart').textContent='ПРОДОЛЖИТЬ ▶';gameover.style.display='flex';$('#pause').textContent='▶'}else if(state==='paused'){$('#restart').click()}};
 function activateBoard(){
-  if(state!=='playing'||boardRemaining>0)return;
+  if(state!=='playing'||boardRemaining>0||boardCooldown>0)return;
   boardRemaining=30;board.visible=true;$('#boardStatus').classList.remove('hidden');
 }
 function action(a){
@@ -206,7 +247,7 @@ function updateCamera(dt){
   const portrait=innerWidth<innerHeight;
   const targetX=player.position.x;
   camera.position.x+=(targetX-camera.position.x)*(1-Math.exp(-10*dt));
-  const targetY=(portrait?7:6.1)+jump*.18;
+  const targetY=(portrait?7:6.1)+jump*.18+(state==='playing'&&boardRemaining<=0?Math.sin(time*12)*.025:0);
   camera.position.y+=(targetY-camera.position.y)*(1-Math.exp(-4*dt));
   camera.lookAt(camera.position.x,1.15+jump*.1,-10);
 }
@@ -225,14 +266,15 @@ function animate(t){
   if(moving){
     const s=state==='playing'?speed:8;
     gravel.offset.y=(gravel.offset.y-s*dt/3)%1;
-    segments.forEach(g=>{g.position.z+=s*dt;if(g.position.z>10)g.position.z-=120});
+    segments.forEach(g=>{g.position.z+=s*dt;if(g.position.z>30)g.position.z-=120});
     if(state==='playing'){
       distance+=s*dt;score+=dt*10;speed=Math.min(27,17+distance/500);
       spawn-=s*dt;if(spawn<=0){spawnObject();spawn=21+Math.random()*7}
       player.position.x+=(lane*3-player.position.x)*(1-Math.exp(-12*dt));
       if(jump>0){jump+=vy*dt;vy-=GRAVITY*dt;if(jump<=0){jump=0;vy=0}}
       roll=Math.max(0,roll-dt);
-      invulnerable=Math.max(0,invulnerable-dt);
+      invulnerable=Math.max(0,invulnerable-dt);boardCooldown=Math.max(0,boardCooldown-dt);recovery=Math.max(0,recovery-dt);
+      updateEffects(dt);
       if(boardRemaining>0){
         boardRemaining=Math.max(0,boardRemaining-dt);
         $('#boardTime').textContent=Math.ceil(boardRemaining);
@@ -244,6 +286,14 @@ function animate(t){
       player.scale.y+=(targetScale-player.scale.y)*(1-Math.exp(-24*dt));
       for(const o of objects){
         const previousZ=o.group.position.z;o.group.position.z+=s*dt;
+        if(o.clearing){
+          o.clearing+=dt;const p=Math.min(1,o.clearing/.38);
+          o.group.scale.setScalar(Math.max(.001,1-p));
+          o.group.position.x+=o.clearDirection*dt*3;o.group.position.y+=dt*3;
+          o.group.rotation.z+=o.clearDirection*dt*4;
+          if(p>=1)o.removed=true;
+          continue;
+        }
         if(o.kind==='coin')o.group.rotation.y+=dt*4;
         // Sweep along the track, so a slow frame cannot skip a collision.
         const front=o.kind==='train'?1:o.depth/2;
@@ -256,7 +306,7 @@ function animate(t){
           }else if(o.kind==='train'||(o.kind==='barrier'&&jump<1.15)||(o.kind==='overhead'&&(jump>0||roll<=0))){
             if(boardRemaining>0){
               boardRemaining=0;board.visible=false;$('#boardStatus').classList.add('hidden');
-              invulnerable=1.2;o.hit=true;
+              invulnerable=1.2;boardCooldown=5;recovery=.55;crashEffect();clearCrashArea();
             }else if(invulnerable<=0){end();break}
           }
         }
@@ -264,9 +314,26 @@ function animate(t){
       objects=objects.filter(o=>{if(o.removed||o.group.position.z>25){disposeObject(o);return false}return true});
       updateHUD();
     }
+    const riding=boardRemaining>0;
     const swing=Math.sin(time*12)*.6;
-    limbs.forEach(({arm,leg,side})=>{arm.rotation.x=swing*side;leg.rotation.x=-swing*side;arm.rotation.z=side*.12});
-    torso.rotation.z=Math.sin(time*12)*.035;player.rotation.z=(lane*3-player.position.x)*-.06;
+    // Board riding is a balanced surf stance instead of the running cycle.
+    const blend=1-Math.exp(-10*dt);
+    limbs.forEach(({arm,leg,side})=>{
+      const armX=riding?-.22+side*.15:swing*side;
+      const legX=riding?.12+side*.16:-swing*side;
+      arm.rotation.x+=(armX-arm.rotation.x)*blend;
+      leg.rotation.x+=(legX-leg.rotation.x)*blend;
+      arm.rotation.z+=((riding?side*.8:side*.12)-arm.rotation.z)*blend;
+      leg.rotation.z+=((riding?side*.12:0)-leg.rotation.z)*blend;
+    });
+    const surfSway=riding?Math.sin(time*4)*.055:Math.sin(time*12)*.035;
+    torso.rotation.z=surfSway;
+    torso.rotation.y+=( (riding?.22:0)-torso.rotation.y)*blend;
+    board.position.y=riding?.15+Math.sin(time*7)*.07:0;
+    board.rotation.z=riding?Math.sin(time*4)*.05:0;
+    player.rotation.z=(lane*3-player.position.x)*-.06+surfSway*.35;
+    const recoil=recovery>0?Math.sin((1-recovery/.55)*Math.PI)*.24:0;
+    player.rotation.x+=( (riding?-.08:-recoil)-player.rotation.x)*blend;
     updateCamera(dt);
   }
   renderer.render(scene,camera);
