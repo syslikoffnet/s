@@ -28,6 +28,38 @@ const woodGrain=makeTexture('#9b7052',(ctx,random)=>{
 const fabric=makeTexture('#ffffff',(ctx,random)=>{
   for(let i=0;i<3500;i++){const v=Math.floor(180+random()*75);ctx.fillStyle=`rgba(${v},${v},${v},.13)`;ctx.fillRect(random()*256,random()*256,2,2)}
 });
+// Hand-painted, repeatable transit artwork; generated locally for offline play.
+function roundedRect(ctx,x,y,w,h,r,fill){
+  ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();
+}
+const trainSide=makeTexture('#49a8bd',(ctx,random)=>{
+  const body=ctx.createLinearGradient(0,0,0,256);body.addColorStop(0,'#83dce6');body.addColorStop(.22,'#52b6c7');body.addColorStop(1,'#28869c');ctx.fillStyle=body;ctx.fillRect(0,0,256,256);
+  ctx.fillStyle='#eaf3d9';ctx.fillRect(0,173,256,14);ctx.fillStyle='#ed7053';ctx.fillRect(0,187,256,10);
+  for(let x=10;x<256;x+=64){
+    roundedRect(ctx,x,30,52,81,8,'#245368');roundedRect(ctx,x+4,34,44,73,5,'#75bfcc');
+    ctx.fillStyle='rgba(255,255,255,.28)';ctx.beginPath();ctx.moveTo(x+6,38);ctx.lineTo(x+28,38);ctx.lineTo(x+6,85);ctx.fill();
+    ctx.fillStyle='rgba(22,75,91,.3)';ctx.fillRect(x+24,35,3,70);
+    ctx.fillStyle='rgba(35,94,105,.38)';ctx.fillRect(x+51,121,2,50);
+  }
+  for(let i=0;i<450;i++){ctx.fillStyle=`rgba(255,255,255,${random()*.09})`;ctx.fillRect(random()*256,random()*256,1+random()*3,1)}
+});
+const trainFront=makeTexture('#4babbd',(ctx)=>{
+  const body=ctx.createLinearGradient(0,0,0,256);body.addColorStop(0,'#8edfe5');body.addColorStop(.5,'#50b0bf');body.addColorStop(1,'#267d93');ctx.fillStyle=body;ctx.fillRect(0,0,256,256);
+  roundedRect(ctx,21,21,214,88,15,'#e9eee2');roundedRect(ctx,28,27,200,76,10,'#234c61');
+  roundedRect(ctx,34,33,89,63,6,'#81cbd3');roundedRect(ctx,133,33,89,63,6,'#81cbd3');
+  ctx.fillStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.moveTo(40,38);ctx.lineTo(79,38);ctx.lineTo(40,82);ctx.fill();
+  ctx.fillStyle='#f5efda';ctx.fillRect(0,157,256,21);ctx.fillStyle='#e66e4d';ctx.fillRect(0,178,256,11);
+  for(const x of [43,213]){ctx.fillStyle='#e8ecdd';ctx.beginPath();ctx.arc(x,141,13,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffcf51';ctx.beginPath();ctx.arc(x,141,8,0,Math.PI*2);ctx.fill()}
+  roundedRect(ctx,85,196,86,26,5,'#36515b');ctx.fillStyle='#8ba2a0';for(let y=202;y<220;y+=5)ctx.fillRect(91,y,74,2);
+});
+const stripeTexture=makeTexture('#f6e9d4',(ctx)=>{
+  ctx.fillStyle='#f5f0df';ctx.fillRect(0,0,256,256);ctx.fillStyle='#e55d42';
+  for(let x=-300;x<500;x+=110){ctx.beginPath();ctx.moveTo(x,256);ctx.lineTo(x+62,256);ctx.lineTo(x+245,0);ctx.lineTo(x+183,0);ctx.closePath();ctx.fill()}
+  ctx.fillStyle='rgba(77,44,32,.16)';ctx.fillRect(0,0,256,12);ctx.fillRect(0,244,256,12);
+});
+const trainSideMat=new THREE.MeshStandardMaterial({map:trainSide,roughness:.65});
+const trainFrontMat=new THREE.MeshStandardMaterial({map:trainFront,roughness:.7});
+const stripeMat=new THREE.MeshStandardMaterial({map:stripeTexture,roughness:.9});
 materials.wood.map=woodGrain;materials.wood.needsUpdate=true;
 materials.pants.map=fabric;materials.pants.needsUpdate=true;
 const groundMaterial=new THREE.MeshStandardMaterial({map:gravel,roughness:1});
@@ -106,24 +138,25 @@ function makeObject(kind, laneIndex, z){
   const group=new THREE.Group(); group.position.set(laneIndex*3,0,z); scene.add(group);
   let depth=.55;
   if(kind==='coin'){
-    const c=cylinder(.42,.42,.12,materials.yellow,0,1.4,0,group,20);c.rotation.x=Math.PI/2;
+    const c=cylinder(.42,.42,.12,materials.yellow,0,1.4,0,group,24);c.rotation.x=Math.PI/2;
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(.31,.035,6,24),materials.white);rim.position.set(0,1.4,.07);group.add(rim);
+    const mark=box(.1,.38,.035,materials.white,0,1.4,.08,group);mark.rotation.z=-.35;
     depth=.3;
   }else if(kind==='barrier'){
-    box(2.4,1.05,.55,materials.red,0,.55,0,group);box(2.4,.22,.6,materials.white,0,.7,.01,group);
-    for(const x of [-.9,.9])box(.2,.5,.7,materials.dark,x,.25,0,group);
+    box(2.4,1.05,.55,stripeMat,0,.75,0,group);
+    box(2.45,.12,.62,materials.dark,0,1.24,0,group);
+    box(2.45,.12,.62,materials.dark,0,.26,0,group);
+    for(const x of [-.9,.9]){box(.2,.5,.7,materials.dark,x,.25,0,group);cylinder(.09,.09,.08,materials.yellow,x,1.35,0,group)}
   }else if(kind==='overhead'){
     for(const x of [-1.05,1.05])box(.22,2.6,.45,materials.dark,x,1.3,0,group);
-    box(2.5,.8,.55,materials.red,0,2.25,0,group);box(2.5,.2,.6,materials.white,0,2.25,.02,group);
+    box(2.5,.8,.55,stripeMat,0,2.25,0,group);box(2.55,.1,.6,materials.dark,0,2.68,0,group);
   }else{
-    depth=10; box(2.55,3.8,10,materials.blue,0,1.9,-4,group);
-    box(2.2,1.1,.1,materials.dark,0,2.6,1.05,group);box(2.55,.35,.12,materials.white,0,.8,1.08,group);
-    for(const x of [-.8,.8])cylinder(.2,.2,.12,materials.yellow,x,1.2,1.1,group).rotation.x=Math.PI/2;
-    for(const zWindow of [-2,-5,-8])for(const x of [-1.28,1.28]){
-      box(.08,.85,1.4,materials.dark,x,2.5,zWindow,group);
-      box(.09,.08,1.4,materials.white,x,2.82,zWindow,group);
-    }
-    for(const x of [-1.29,1.29])box(.08,.25,9.8,materials.white,x,1.05,-4,group);
-    box(2.15,.18,9.5,materials.dark,0,3.83,-4,group);
+    depth=10;
+    // BoxGeometry materials: right, left, roof, bottom, front, rear.
+    box(2.55,3.8,10,[trainSideMat,trainSideMat,materials.white,materials.dark,trainFrontMat,trainFrontMat],0,1.9,-4,group);
+    box(2.35,.15,9.7,materials.white,0,3.88,-4,group);
+    for(const x of [-1.23,1.23])box(.08,.24,9.7,materials.dark,x,.3,-4,group);
+
   }
   objects.push({group,kind,depth,removed:false});
 }
